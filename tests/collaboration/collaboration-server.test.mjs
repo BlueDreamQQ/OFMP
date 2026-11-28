@@ -108,3 +108,36 @@ test('rejects an invalid invitation and unauthenticated room reads', async t => 
   assert.equal(invalidJoin.response.status, 403);
   assert.equal(noToken.response.status, 401);
 });
+
+test('stores a newly created ordinary feature and its nodes in a room', async t => {
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), 'ofmp-collab-'));
+  const service = createCollaborationServer({ dataDir, allowedOrigins: ['*'] });
+  const address = await service.listen({ host: '127.0.0.1', port: 0 });
+  const base = `http://127.0.0.1:${address.port}`;
+  t.after(async () => {
+    await service.close();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  const project = projectFixture();
+  const created = await call(base, '/api/collaboration/rooms', {
+    method: 'POST', body: { project, displayName: '创建者' },
+  });
+  const nextProject = structuredClone(project);
+  const feature = addFeature(nextProject, 'label_suburb', [{ x: 70, y: 80 }], { name: '新增' });
+  validateProject(nextProject);
+  const transaction = createProjectTransaction(project, nextProject, {
+    actorId: created.data.actorId, baseRevision: 0, clientRevision: 1, label: '新增地名',
+  });
+  const accepted = await call(base, `/api/collaboration/rooms/${created.data.roomId}/transactions`, {
+    method: 'POST', token: created.data.accessToken, body: { transaction },
+  });
+  const snapshot = await call(base, `/api/collaboration/rooms/${created.data.roomId}`, {
+    token: created.data.accessToken,
+  });
+
+  assert.equal(accepted.response.status, 200);
+  assert.equal(accepted.data.revision, 1);
+  assert.equal(snapshot.data.project.features.at(-1).id, feature.id);
+  assert.ok(snapshot.data.project.nodes[feature.nodes[0]]);
+});

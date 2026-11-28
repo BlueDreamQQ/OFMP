@@ -71,21 +71,54 @@ test('rejects stale transactions that edit the same feature', () => {
     ProjectTransactionConflictError);
 });
 
-test('rejects unsupported feature creation and the bridge reports it', () => {
+test('creates and removes ordinary features together with their private nodes', () => {
   const before = projectWithLabels();
+  const mutable = structuredClone(before);
+  const feature = addFeature(mutable, 'label_suburb', [{ x: 50, y: 60 }], { name: '新增' });
+  const added = validateProject(mutable);
+  const create = transaction(before, added);
+  assert.deepEqual(new Set(create.operations.map(operation => operation.type)),
+    new Set(['node.add', 'feature.add']));
+  const afterCreate = applyProjectTransaction(before, create, 0);
+  assert.equal(afterCreate.project.features.at(-1).id, feature.id);
+  assert.deepEqual(afterCreate.project, added);
+
+  const removed = structuredClone(added);
+  removed.features = removed.features.filter(item => item.id !== feature.id);
+  for (const nodeId of feature.nodes) delete removed.nodes[nodeId];
+  const removalTarget = validateProject(removed);
+  const remove = transaction(added, removalTarget);
+  assert.deepEqual(new Set(remove.operations.map(operation => operation.type)),
+    new Set(['feature.remove', 'node.remove']));
+  const afterRemove = applyProjectTransaction(added, remove, 1);
+  assert.equal(afterRemove.project.features.some(item => item.id === feature.id), false);
+  assert.deepEqual(afterRemove.project, removalTarget);
+});
+
+test('rejects deletion of nodes still shared by retained features', () => {
+  const before = projectWithLabels();
+  const sharedNodeId = before.features[0].nodes[0];
+  before.features[1].nodes[0] = sharedNodeId;
   const after = structuredClone(before);
-  addFeature(after, 'label_suburb', [{ x: 50, y: 60 }], { name: '新增' });
+  after.features = after.features.filter(item => item.id !== before.features[0].id);
+  delete after.nodes[sharedNodeId];
 
   assert.throws(() => transaction(before, after), UnsupportedProjectTransactionError);
+});
 
-  const bridge = new ProjectTransactionBridge();
-  const events = [];
-  bridge.setSessionContext({ actorId: 'tester', baseRevision: 0 });
-  bridge.subscribe(event => events.push(event));
-  const capture = bridge.begin(before);
-  bridge.commit(capture, after, { label: '新增对象', clientRevision: 1 });
-  assert.equal(events[0].type, 'unsupported-edit');
-  assert.match(events[0].reason, /创建/);
+test('rejects forged feature additions that attach to existing nodes', () => {
+  const before = projectWithLabels();
+  const mutable = structuredClone(before);
+  const feature = addFeature(mutable, 'label_suburb', [{ x: 50, y: 60 }], { name: '新增' });
+  const added = validateProject(mutable);
+  const create = transaction(before, added);
+  const forged = structuredClone(create);
+  forged.operations = [{
+    type: 'feature.add', id: feature.id,
+    feature: { ...feature, nodes: [before.features[0].nodes[0]] },
+  }];
+
+  assert.throws(() => applyProjectTransaction(before, forged, 0), UnsupportedProjectTransactionError);
 });
 
 test('bridge emits supported edits as local transactions', () => {
