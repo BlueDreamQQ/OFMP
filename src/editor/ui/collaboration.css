@@ -1,0 +1,21 @@
+.collaboration-dialog {
+  width: min(420px, calc(100vw - 32px));
+}
+.collaboration-dialog section {
+  display: grid;
+  gap: 10px;
+}
+.collaboration-dialog p {
+  line-height: 1.5;
+}
+.collaboration-dialog input[readonly] {
+  user-select: all;
+}
+.collaboration-dialog #collaborationStatus[data-state='conflict'],
+.collaboration-dialog #collaborationStatus[data-state='error'] {
+  color: #a33434;
+}
+.collaboration-dialog #collaborationStatus[data-state='syncing'],
+.collaboration-dialog #collaborationStatus[data-state='reconnecting'] {
+  color: #8b6400;
+}
