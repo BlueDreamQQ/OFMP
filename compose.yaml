@@ -1,0 +1,23 @@
+services:
+  collaboration:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 8787
+      OFMP_COLLAB_DATA_DIR: /data
+      OFMP_REQUIRE_HTTPS: "true"
+      OFMP_COOKIE_SECURE: "true"
+      OFMP_TRUST_PROXY: "true"
+      OFMP_MEMBER_INVITE_CODE: ${OFMP_MEMBER_INVITE_CODE:?Set a private team invite code in .env}
+      OFMP_COLLAB_ALLOWED_ORIGINS: ${OFMP_COLLAB_ALLOWED_ORIGINS:?Set the exact HTTPS website origin in .env}
+    ports:
+      # The reverse proxy on the host connects here; do not expose this port publicly.
+      - "127.0.0.1:8787:8787"
+    volumes:
+      # PERSISTENT DATA: this named volume survives container rebuilds and recreation.
+      - ofmp-collaboration-data:/data
+volumes:
+  ofmp-collaboration-data:

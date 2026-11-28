@@ -56,6 +56,28 @@ npm.cmd run collab:server
 
 网页端打开“云端地图”，注册一个成员账号，然后可将当前地图存为“个人私有”或“团队共享”。服务端地址、账号和地图都不写入 Git 仓库。生产服务必须使用 HTTPS，并设置 `NODE_ENV=production`（或 `OFMP_REQUIRE_HTTPS=true`）、`OFMP_COOKIE_SECURE=true`、精确的 `OFMP_COLLAB_ALLOWED_ORIGINS` 和可持久化的数据目录；若反向代理会覆盖 `X-Forwarded-For` 与 `X-Forwarded-Proto`，再设置 `OFMP_TRUST_PROXY=true`。多人长期使用前还需要配置自动备份、恢复演练和管理权限。
 
+## Docker 部署
+
+仓库提供 `Dockerfile` 和 `compose.yaml`。镜像只运行协作 API；网站前端仍由现有网站托管。容器内 `/data` **必须挂载持久化卷或主机目录**，其中包括 `members.json`、`files/`（云端地图）及实时协作房间 JSON。容器重建时不能删除该卷；备份时应备份整个数据卷。
+
+首次部署时，在仓库目录执行：
+
+```sh
+cp .env.example .env
+```
+
+编辑 `.env`：将 `OFMP_MEMBER_INVITE_CODE` 换成团队私下分发的随机长邀请码，将 `OFMP_COLLAB_ALLOWED_ORIGINS` 改为网站的精确 HTTPS 来源（仅协议和域名，可含非默认端口，不带路径或末尾斜杠）。之后运行：
+
+```sh
+docker compose up -d --build
+docker compose ps
+docker compose logs -f collaboration
+```
+
+Compose 使用名为 `ofmp-collaboration-data` 的持久卷，把 API 端口仅绑定到主机 `127.0.0.1:8787`；不要将 8787 端口直接开放到公网。反向代理应将网站的 `/api/` 路径转发到 `http://127.0.0.1:8787`，并保证传给应用的 `X-Forwarded-Proto` 是代理实际确认的协议（HTTPS），不要直接信任访客传入的值。HTTPS 证书由网站/反向代理管理。服务健康检查地址为 `/api/health`。
+
+常规升级可运行 `docker compose up -d --build`；不要运行 `docker compose down -v`，因为 `-v` 会删除持久卷及成员和地图数据。恢复前先停止容器，再将备份完整还原到该卷。`.env` 包含注册邀请码，应保持私有；仓库已忽略该文件。
+
 部署时优先让网页和 API 通过同一个 HTTPS 域名访问，再由反向代理把 `/api/` 转发到 Node 服务。若放在不同域名，必须同时精确配置网页来源和跨域凭据；浏览器的跨站 Cookie 限制可能让登录状态无法保持。
 
 ## 当前阶段与后续工作
