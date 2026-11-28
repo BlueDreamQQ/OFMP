@@ -20,6 +20,8 @@ npm test
 
 多人协作开发服务可通过 `npm.cmd run collab:server` 启动。本机连接地址为 `http://127.0.0.1:8787`；公网部署还需要 HTTPS 代理、持久磁盘和来源白名单，详见[协作架构与部署说明](docs/COLLABORATION-ARCHITECTURE.md)。
 
+“云端地图”提供邀请码注册、个人私有地图和团队共享地图，不会实时同步尚未保存的修改；保存时会检查服务器版本，发现其他成员已更新时阻止覆盖。账号和地图由 Node 协作服务保存，需要配置 `OFMP_MEMBER_INVITE_CODE` 才会开放注册。生产环境必须使用 HTTPS，并配置持久数据目录、来源白名单和备份，详见协作架构文档。
+
 运行时资源位于 `src/`、`assets/`、`electron/` 和 `android/`。建筑模板及预计算运行数据位于 `src/building/runtime-data/`，属于运行时资源。
 
 运行依赖外部样例的测试或样式审查前，将维护者保存的素材放回仓库根目录的 `test-fixtures/`。该目录包含地形样例和样式审查源文件，由维护者单独保管。

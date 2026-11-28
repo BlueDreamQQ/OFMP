@@ -74,6 +74,7 @@
             ><button id="measureTool" title="测量路径长度、分段距离与封闭区域面积">测量</button>
           </div>
           <div>
+            <button id="cloudFilesOpen" title="登录并管理个人私有地图和团队共享地图">云端地图</button>
             <button id="collaborationOpen" title="创建或加入多人协作房间">协作</button>
             <button id="undo" title="撤销上一步修改">↶</button><button id="redo" title="恢复已撤销的修改">↷</button
             ><button id="fit" title="缩放并居中显示整个画布">适合画布</button>
@@ -234,6 +235,48 @@
         <button id="collaborationCopyInvite" type="button">复制邀请码</button>
         <p id="collaborationMembers"></p>
         <button id="collaborationLeave" type="button">离开房间</button>
+      </section>
+    </dialog>
+    <dialog id="cloudFilesDialog" class="editor-dialog cloud-library-dialog">
+      <div class="dialog-heading">
+        <h2>云端地图</h2>
+        <button type="button" data-close="cloudFilesDialog">×</button>
+      </div>
+      <label>文件服务地址<input id="cloudFilesServer" type="url" autocomplete="url" /></label>
+      <p class="cloud-library-note">账号和地图保存在团队部署的文件服务中。团队共享地图的成员都可编辑；个人私有地图只有创建者能查看和修改。保存时会检查版本，避免覆盖其他成员已保存的新版本。</p>
+      <p id="cloudFilesStatus" role="status"></p>
+      <section id="cloudFilesAuth">
+        <form id="cloudSignInForm">
+          <h3>登录</h3>
+          <label>用户名<input name="username" autocomplete="username" required minlength="3" maxlength="32" /></label>
+          <label>密码<input name="password" type="password" autocomplete="current-password" required /></label>
+          <button class="primary" type="submit">登录</button>
+        </form>
+        <details>
+          <summary>使用团队邀请码注册</summary>
+          <form id="cloudRegisterForm">
+            <label>团队邀请码<input id="cloudRegisterInvite" name="inviteCode" autocomplete="off" required /></label>
+            <label>用户名<input name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" /></label>
+            <label>密码（至少 12 个字符）<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" /></label>
+            <button type="submit">创建账号</button>
+          </form>
+        </details>
+        <p class="cloud-library-note">目前采用邀请码注册，暂不提供邮箱验证或密码找回；请妥善保存密码。</p>
+      </section>
+      <section id="cloudFilesMember" hidden>
+        <div class="cloud-member-row"><strong id="cloudFilesUser"></strong><button id="cloudLogout" type="button">退出登录</button></div>
+        <div id="cloudCurrentFile" class="cloud-current-file" hidden>
+          <span>当前云端文件：<strong id="cloudCurrentName"></strong> <small id="cloudCurrentRevision"></small></span>
+          <button id="cloudSaveCurrent" class="primary" type="button">保存到云端</button>
+        </div>
+        <h3>保存当前地图</h3>
+        <form id="cloudCreateForm">
+          <label>地图名称<input name="name" maxlength="120" placeholder="使用当前地图名称" /></label>
+          <label>保存位置<select name="visibility"><option value="private">个人私有</option><option value="shared">团队共享</option></select></label>
+          <button class="primary" type="submit">新建云端文件</button>
+        </form>
+        <div class="cloud-files-heading"><h3>可访问的地图</h3><button id="cloudRefresh" type="button">刷新</button></div>
+        <div id="cloudFilesList" class="cloud-files-list"></div>
       </section>
     </dialog>
     <div id="toast" role="status"></div>

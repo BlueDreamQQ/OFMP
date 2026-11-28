@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createMemberLibrary } from './member-library.mjs';
 import {
   applyProjectTransaction,
   validateCollaborativeProjectSnapshot,
@@ -45,8 +46,24 @@ export function createCollaborationServer({
   dataDir = process.env.OFMP_COLLAB_DATA_DIR || path.resolve('.collaboration-data'),
   allowedOrigins = (process.env.OFMP_COLLAB_ALLOWED_ORIGINS || 'null,http://127.0.0.1:4173,http://localhost:4173')
     .split(',').map(origin => origin.trim()).filter(Boolean),
+  registrationInviteCode = process.env.OFMP_MEMBER_INVITE_CODE,
+  secureCookies = process.env.OFMP_COOKIE_SECURE === 'true',
+  trustProxy = process.env.OFMP_TRUST_PROXY === 'true',
+  requireSecureTransport = process.env.NODE_ENV === 'production' || process.env.OFMP_REQUIRE_HTTPS === 'true',
   clock = () => Date.now(),
 } = {}) {
+  if (requireSecureTransport && !secureCookies)
+    throw new TypeError('强制 HTTPS 时必须同时启用 Secure 会话 Cookie');
+  const clientAddress = req => {
+    if (trustProxy) {
+      const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+      if (forwarded) return forwarded.slice(0, 128);
+    }
+    return req.socket.remoteAddress || 'unknown';
+  };
+  const memberLibrary = createMemberLibrary({ dataDir, inviteCode: registrationInviteCode, secureCookies, clientAddress, clock });
+  const secureRequest = req => req.socket.encrypted === true || (trustProxy &&
+    String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase() === 'https');
   const rooms = new Map();
   const streams = new Map();
   const queues = new Map();
@@ -86,34 +103,49 @@ export function createCollaborationServer({
     if (!token) return null;
     return room.members.find(member => safeEqual(member.tokenHash, digest(token))) || null;
   };
-  const cors = (req, res) => {
+  const cors = (req, res, credentialed = false) => {
     const origin = req.headers.origin;
-    if (origin && !allowedOrigins.includes('*') && !allowedOrigins.includes(origin)) return false;
-    if (origin) res.setHeader('Access-Control-Allow-Origin', allowedOrigins.includes('*') ? '*' : origin);
+    const wildcard = allowedOrigins.includes('*');
+    if (credentialed && origin === 'null') return false;
+    if (origin && (!allowedOrigins.includes(origin) && (!wildcard || credentialed))) return false;
+    if (origin && credentialed && wildcard) return false;
+    if (origin) res.setHeader('Access-Control-Allow-Origin', wildcard ? '*' : origin);
+    if (credentialed && origin) res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader('Access-Control-Max-Age', '600');
     return true;
   };
   const rateLimit = req => {
-    const key = req.socket.remoteAddress || 'unknown';
+    const key = clientAddress(req);
     const now = clock();
     let bucket = rate.get(key);
-    if (!bucket || now - bucket.start >= 60_000) bucket = { start: now, count: 0 };
+    if (!bucket || now - bucket.start >= 60_000) {
+      if (!bucket && rate.size >= 10000) {
+        for (const [address, value] of rate)
+          if (now - value.start >= 60_000) rate.delete(address);
+        if (rate.size >= 10000) return false;
+      }
+      bucket = { start: now, count: 0 };
+    }
     bucket.count++;
     rate.set(key, bucket);
     return bucket.count <= 180;
   };
 
   const handle = async (req, res) => {
-    if (!cors(req, res)) return json(res, 403, { error: '此网页来源不允许连接协作服务' });
+    const url = new URL(req.url, 'http://localhost');
+    const credentialed = url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/files');
+    if (!cors(req, res, credentialed)) return json(res, 403, { error: '此网页来源不允许连接协作服务' });
+    if (credentialed && requireSecureTransport && !secureRequest(req))
+      return json(res, 400, { error: '账号和地图文件服务必须通过 HTTPS 访问' });
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     if (!rateLimit(req)) return json(res, 429, { error: '请求过于频繁，请稍后再试' });
 
-    const url = new URL(req.url, 'http://localhost');
     if (req.method === 'GET' && url.pathname === '/api/health')
       return json(res, 200, { status: 'ok', protocol: 1 });
+    if (await memberLibrary.handle(req, res, url)) return;
 
     if (req.method === 'POST' && url.pathname === '/api/collaboration/rooms') {
       const body = await readJson(req);
@@ -241,6 +273,7 @@ export function createCollaborationServer({
   return {
     async listen({ host = '127.0.0.1', port = Number(process.env.PORT) || 8787 } = {}) {
       await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
+      await memberLibrary.initialize();
       for (const entry of await fs.readdir(dataDir, { withFileTypes: true })) {
         if (!entry.isFile() || !ROOM_ID.test(entry.name.replace(/\.json$/, '')) || !entry.name.endsWith('.json')) continue;
         try {

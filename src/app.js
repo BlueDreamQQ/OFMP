@@ -158,6 +158,7 @@ import { AutosaveController } from './editor/state/autosave.js';
 import { ProjectRepository } from './editor/state/project-repository.js';
 import { ProjectTransactionBridge, applyProjectTransaction } from './editor/collaboration/project-transactions.js';
 import { HttpCollaborationProvider } from './editor/collaboration/http-collaboration-provider.js';
+import { installCloudFileLibrary } from './editor/cloud/cloud-file-library.js';
 import { isRoad, isRail, defaultLevel, osmHighway } from './editor/model/catalog.js';
 import { detachNode, remapNodes, spanNodes } from './editor/geometry/bridges.js';
 import { projectSettings, shortcutSettings, fitCanvasToContent } from './editor/ui/project-settings.js';
@@ -378,6 +379,31 @@ const collaborationProvider = new HttpCollaborationProvider({
     project = applied.project;
     changed(`协作更新：${transaction.label || '地图编辑'}`, { replaying: true });
     notify('收到协作更新，撤销记录已清空');
+  },
+});
+installCloudFileLibrary({
+  getProject: () => ({
+    project: JSON.parse(JSON.stringify(roadMetricsForSave(project))),
+    localRevision: contentRevision,
+  }),
+  getLocalRevision: () => contentRevision,
+  onOpen: async incoming => {
+    if (collaborationProvider.getState().status !== 'offline') {
+      notify('请先离开实时协作房间，再打开云端地图');
+      return false;
+    }
+    if (dirty && !confirm('打开云端地图会切换当前地图。当前未保存的修改会保留在本机恢复记录中，继续吗？'))
+      return false;
+    await loadProject(incoming);
+    openedProjectFile = null;
+    dirty = false;
+    $('saveState').textContent = '已打开云端地图';
+    return true;
+  },
+  onSaved: localRevision => {
+    if (localRevision !== contentRevision) return;
+    dirty = false;
+    $('saveState').textContent = '云端地图已保存';
   },
 });
 window.ofmpCollaboration = Object.freeze({

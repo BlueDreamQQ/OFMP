@@ -19,3 +19,71 @@
 .collaboration-dialog #collaborationStatus[data-state='reconnecting'] {
   color: #8b6400;
 }
+.cloud-library-dialog {
+  width: min(620px, calc(100vw - 32px));
+  max-height: min(86vh, 860px);
+  overflow: auto;
+}
+.cloud-library-dialog > label,
+.cloud-library-dialog form,
+.cloud-library-dialog section,
+.cloud-library-dialog details {
+  display: grid;
+  gap: 10px;
+}
+.cloud-library-dialog section[hidden],
+.cloud-library-dialog [hidden] {
+  display: none;
+}
+.cloud-library-dialog p {
+  line-height: 1.5;
+}
+.cloud-library-dialog .cloud-library-note {
+  color: #68717d;
+  font-size: .92em;
+}
+.cloud-library-dialog #cloudFilesStatus[data-state='error'] {
+  color: #a33434;
+}
+.cloud-library-dialog h3 {
+  margin: 12px 0 2px;
+}
+.cloud-member-row,
+.cloud-current-file,
+.cloud-files-heading,
+.cloud-file-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cloud-current-file,
+.cloud-file-item {
+  border: 1px solid #dce1e7;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.cloud-file-item > div {
+  min-width: 0;
+}
+.cloud-file-item strong {
+  overflow-wrap: anywhere;
+}
+.cloud-file-item p {
+  margin: 4px 0 0;
+  color: #68717d;
+  font-size: .85em;
+}
+.cloud-current-file small {
+  color: #68717d;
+}
+.cloud-files-list {
+  display: grid;
+  gap: 8px;
+  max-height: 260px;
+  overflow: auto;
+}
+.cloud-library-dialog summary {
+  cursor: pointer;
+  margin: 10px 0;
+}

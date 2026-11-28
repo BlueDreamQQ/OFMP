@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createProject as createBaseProject } from '../fixtures/ordinary-project.mjs';
@@ -25,11 +25,13 @@ const named = (project, id, name) => {
   return copy;
 };
 
-async function call(base, route, { method = 'GET', token, body } = {}) {
+async function call(base, route, { method = 'GET', token, cookie, origin, body } = {}) {
   const response = await fetch(base + route, {
     method,
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(cookie ? { Cookie: cookie } : {}),
+      ...(origin ? { Origin: origin } : {}),
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -140,4 +142,134 @@ test('stores a newly created ordinary feature and its nodes in a room', async t 
   assert.equal(accepted.data.revision, 1);
   assert.equal(snapshot.data.project.features.at(-1).id, feature.id);
   assert.ok(snapshot.data.project.nodes[feature.nodes[0]]);
+});
+
+test('invite-only member accounts isolate private maps and share editable maps with revision checks', async t => {
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), 'ofmp-members-'));
+  const origin = 'http://localhost:4173';
+  let service = createCollaborationServer({
+    dataDir, allowedOrigins: [origin], registrationInviteCode: 'team-invite-code', secureCookies: false,
+  });
+  const address = await service.listen({ host: '127.0.0.1', port: 0 });
+  const base = `http://127.0.0.1:${address.port}`;
+  t.after(async () => {
+    await service.close();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  const anonymousFiles = await call(base, '/api/files', { origin });
+  assert.equal(anonymousFiles.response.status, 401);
+  const invalidInvite = await call(base, '/api/auth/register', {
+    method: 'POST', origin,
+    body: { inviteCode: 'wrong', username: 'Guest_1', password: 'correct horse battery' },
+  });
+  assert.equal(invalidInvite.response.status, 403);
+
+  const alicePassword = 'mapmaker phrase alpha';
+  const alice = await call(base, '/api/auth/register', {
+    method: 'POST', origin,
+    body: { inviteCode: 'team-invite-code', username: 'Alice_1', password: alicePassword },
+  });
+  assert.equal(alice.response.status, 201);
+  const cookieHeader = alice.response.headers.get('set-cookie');
+  assert.match(cookieHeader, /HttpOnly/);
+  assert.match(cookieHeader, /SameSite=Lax/);
+  const aliceCookie = cookieHeader.split(';')[0];
+  const project = projectFixture();
+  const own = await call(base, '/api/files', {
+    method: 'POST', origin, cookie: aliceCookie,
+    body: { project, name: '私人地图', visibility: 'private' },
+  });
+  const shared = await call(base, '/api/files', {
+    method: 'POST', origin, cookie: aliceCookie,
+    body: { project, name: '团队地图', visibility: 'shared' },
+  });
+  assert.equal(own.response.status, 201);
+  assert.equal(shared.response.status, 201);
+
+  const bob = await call(base, '/api/auth/register', {
+    method: 'POST', origin,
+    body: { inviteCode: 'team-invite-code', username: 'Bob_22', password: 'railway phrase beta' },
+  });
+  assert.equal(bob.response.status, 201);
+  const bobCookie = bob.response.headers.get('set-cookie').split(';')[0];
+  const bobFiles = await call(base, '/api/files', { cookie: bobCookie, origin });
+  assert.deepEqual(bobFiles.data.files.map(file => file.id), [shared.data.file.id]);
+  const privateRead = await call(base, `/api/files/${own.data.file.id}`, { cookie: bobCookie, origin });
+  assert.equal(privateRead.response.status, 404);
+
+  const changed = named(project, project.features[0].id, '团队共同修改');
+  const saved = await call(base, `/api/files/${shared.data.file.id}`, {
+    method: 'PUT', origin, cookie: bobCookie,
+    body: { baseRevision: 0, project: changed },
+  });
+  assert.equal(saved.response.status, 200);
+  assert.equal(saved.data.file.revision, 1);
+  const stale = await call(base, `/api/files/${shared.data.file.id}`, {
+    method: 'PUT', origin, cookie: aliceCookie,
+    body: { baseRevision: 0, project },
+  });
+  assert.equal(stale.response.status, 409);
+
+  const forbiddenShare = await call(base, `/api/files/${own.data.file.id}`, {
+    method: 'PATCH', origin, cookie: bobCookie,
+    body: { baseRevision: 0, visibility: 'shared' },
+  });
+  assert.equal(forbiddenShare.response.status, 404);
+  const sharePrivate = await call(base, `/api/files/${own.data.file.id}`, {
+    method: 'PATCH', origin, cookie: aliceCookie,
+    body: { baseRevision: 0, visibility: 'shared' },
+  });
+  assert.equal(sharePrivate.data.file.revision, 1);
+  const bobSeesShared = await call(base, '/api/files', { cookie: bobCookie, origin });
+  assert.equal(bobSeesShared.data.files.length, 2);
+  const makePrivate = await call(base, `/api/files/${own.data.file.id}`, {
+    method: 'PATCH', origin, cookie: aliceCookie,
+    body: { baseRevision: 1, visibility: 'private' },
+  });
+  assert.equal(makePrivate.data.file.revision, 2);
+  const bobNoLongerSees = await call(base, '/api/files', { cookie: bobCookie, origin });
+  assert.deepEqual(bobNoLongerSees.data.files.map(file => file.id), [shared.data.file.id]);
+
+  const deniedOrigin = await call(base, '/api/auth/me', { origin: 'https://outside.example' });
+  assert.equal(deniedOrigin.response.status, 403);
+  const opaqueOrigin = await call(base, '/api/auth/me', { origin: 'null' });
+  assert.equal(opaqueOrigin.response.status, 403);
+  await service.close();
+  service = createCollaborationServer({
+    dataDir, allowedOrigins: [origin], registrationInviteCode: 'team-invite-code', secureCookies: false,
+  });
+  const restartedAddress = await service.listen({ host: '127.0.0.1', port: 0 });
+  const restartedBase = `http://127.0.0.1:${restartedAddress.port}`;
+  const login = await call(restartedBase, '/api/auth/login', {
+    method: 'POST', origin, body: { username: 'alice_1', password: alicePassword },
+  });
+  assert.equal(login.response.status, 200);
+  const loggedInFiles = await call(restartedBase, '/api/files', {
+    origin, cookie: login.response.headers.get('set-cookie').split(';')[0],
+  });
+  assert.deepEqual(new Set(loggedInFiles.data.files.map(file => file.id)),
+    new Set([own.data.file.id, shared.data.file.id]));
+
+  const accountStore = await readFile(path.join(dataDir, 'members.json'), 'utf8');
+  assert.equal(accountStore.includes(alicePassword), false);
+  assert.match(accountStore, /passwordHash/);
+});
+
+test('can require HTTPS before serving account and file routes', async t => {
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), 'ofmp-https-'));
+  const service = createCollaborationServer({
+    dataDir, allowedOrigins: ['http://localhost:4173'], requireSecureTransport: true, secureCookies: true,
+  });
+  const address = await service.listen({ host: '127.0.0.1', port: 0 });
+  t.after(async () => {
+    await service.close();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  const response = await call(`http://127.0.0.1:${address.port}`, '/api/auth/me', {
+    origin: 'http://localhost:4173',
+  });
+  assert.equal(response.response.status, 400);
+  assert.match(response.data.error, /HTTPS/);
 });
