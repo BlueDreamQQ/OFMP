@@ -25,8 +25,10 @@ export function installCloudFileLibrary({ getProject, getLocalRevision, onOpen, 
   const refreshButton = document.getElementById('cloudRefresh');
   const state = { user: null, files: [], current: null, busy: false };
   const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const hostedUnderOfmp = location.pathname === '/ofmp' || location.pathname.startsWith('/ofmp/');
   const defaultBase = localHost ? `${location.protocol === 'https:' ? 'https' : 'http'}://${location.hostname}:8787`
-    : ['http:', 'https:'].includes(location.protocol) ? location.origin : 'http://127.0.0.1:8787';
+    : ['http:', 'https:'].includes(location.protocol)
+      ? `${location.origin}${hostedUnderOfmp ? '/ofmp' : ''}` : 'http://127.0.0.1:8787';
   try { serverInput.value = localStorage.getItem('ofmp.cloud.server') || defaultBase; }
   catch { serverInput.value = defaultBase; }
 

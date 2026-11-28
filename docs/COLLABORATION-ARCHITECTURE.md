@@ -58,7 +58,7 @@ npm.cmd run collab:server
 
 ## Docker 部署
 
-仓库提供 `Dockerfile` 和 `compose.yaml`。镜像只运行协作 API；网站前端仍由现有网站托管。容器内 `/data` **必须挂载持久化卷或主机目录**，其中包括 `members.json`、`files/`（云端地图）及实时协作房间 JSON。容器重建时不能删除该卷；备份时应备份整个数据卷。
+仓库提供 `Dockerfile` 和 `compose.yaml`。同一个镜像运行协作 API，并在 `/ofmp/` 提供 OFMP 浏览器编辑器；不需要把地图编辑器源文件复制进词条网站仓库。容器内 `/data` **必须挂载持久化卷或主机目录**，其中包括 `members.json`、`files/`（云端地图）及实时协作房间 JSON。容器重建时不能删除该卷；备份时应备份整个数据卷。
 
 首次部署时，在仓库目录执行：
 
@@ -74,7 +74,7 @@ docker compose ps
 docker compose logs -f collaboration
 ```
 
-Compose 使用名为 `ofmp-collaboration-data` 的持久卷，把 API 端口仅绑定到主机 `127.0.0.1:8787`；不要将 8787 端口直接开放到公网。反向代理应将网站的 `/api/` 路径转发到 `http://127.0.0.1:8787`，并保证传给应用的 `X-Forwarded-Proto` 是代理实际确认的协议（HTTPS），不要直接信任访客传入的值。HTTPS 证书由网站/反向代理管理。服务健康检查地址为 `/api/health`。
+Compose 使用名为 `ofmp-collaboration-data` 的持久卷，把容器端口仅绑定到主机 `127.0.0.1:8787`；不要将 8787 端口直接开放到公网。反向代理应将网站的 `/ofmp/` 路径转发到 `http://127.0.0.1:8787`，保留原始路径前缀；这样编辑器、`/ofmp/api/` 文件接口和现有词条网站自己的 `/api/` 互不冲突。并保证传给应用的 `X-Forwarded-Proto` 是代理实际确认的协议（HTTPS），不要直接信任访客传入的值。HTTPS 证书由网站/反向代理管理。容器内部健康检查地址为 `/api/health`；从公网可检查 `/ofmp/api/health`。
 
 常规升级可运行 `docker compose up -d --build`；不要运行 `docker compose down -v`，因为 `-v` 会删除持久卷及成员和地图数据。恢复前先停止容器，再将备份完整还原到该卷。`.env` 包含注册邀请码，应保持私有；仓库已忽略该文件。
 

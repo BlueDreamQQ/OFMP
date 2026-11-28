@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createProject as createBaseProject } from '../fixtures/ordinary-project.mjs';
@@ -11,6 +11,35 @@ globalThis.crypto ??= webcrypto;
 const { addFeature, validateProject } = await import('../../src/editor/model/model.js');
 const { createProjectTransaction } = await import('../../src/editor/collaboration/project-transactions.js');
 const { createCollaborationServer } = await import('../../server/collaboration-server.mjs');
+
+test('serves the browser editor under /ofmp and keeps the website API path available', async t => {
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), 'ofmp-web-data-'));
+  const webRoot = await mkdtemp(path.join(os.tmpdir(), 'ofmp-web-root-'));
+  await writeFile(path.join(webRoot, 'index.html'), '<!doctype html><title>OFMP web</title>');
+  const origin = 'https://wiki.example.test';
+  const service = createCollaborationServer({ dataDir, webRoot, allowedOrigins: [origin] });
+  const address = await service.listen({ host: '127.0.0.1', port: 0 });
+  const base = `http://127.0.0.1:${address.port}`;
+  t.after(async () => {
+    await service.close();
+    await Promise.all([
+      rm(dataDir, { recursive: true, force: true }),
+      rm(webRoot, { recursive: true, force: true }),
+    ]);
+  });
+
+  const page = await fetch(`${base}/ofmp/`);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /OFMP web/);
+  assert.match(page.headers.get('content-type'), /text\/html/);
+
+  const health = await fetch(`${base}/ofmp/api/health`, { headers: { Origin: origin } });
+  assert.equal(health.status, 200);
+  assert.equal(health.headers.get('access-control-allow-origin'), origin);
+
+  const websiteApi = await fetch(`${base}/api/health`);
+  assert.equal(websiteApi.status, 200);
+});
 
 function projectFixture() {
   const project = createBaseProject();

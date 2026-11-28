@@ -4,7 +4,8 @@ FROM node:24-bookworm-slim
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8787 \
-    OFMP_COLLAB_DATA_DIR=/data
+    OFMP_COLLAB_DATA_DIR=/data \
+    OFMP_WEB_ROOT=/app/public
 
 WORKDIR /app
 
@@ -13,10 +14,13 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-# The API validates OFMP project snapshots using the editor's model modules.
+# The API validates snapshots using the editor's model modules, and the same
+# image serves the browser editor beneath /ofmp/ for a minimal site integration.
 COPY server/ ./server/
-COPY src/ ./src/
-COPY assets/ ./assets/
+RUN mkdir -p /app/public
+COPY index.html ./public/index.html
+COPY src/ ./public/src/
+COPY assets/ ./public/assets/
 
 # PERSISTENT DATA: mount a durable Docker volume at /data.
 # This contains members.json, files/ (cloud maps), and collaboration room JSON.

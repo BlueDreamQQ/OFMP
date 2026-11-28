@@ -15,6 +15,15 @@ const MAX_EVENT_HISTORY = 256;
 const MAX_TRANSACTION_IDS = 2048;
 const ROOM_ID = /^[a-f0-9]{24}$/;
 const SAFE_CODE = /^[a-f0-9]{32}$/;
+const WEB_PREFIX = '/ofmp';
+const WEB_CONTENT_TYPES = {
+  '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.ico': 'image/x-icon',
+  '.jpeg': 'image/jpeg', '.jpg': 'image/jpeg', '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.pdf': 'application/pdf', '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8', '.wasm': 'application/wasm', '.webp': 'image/webp',
+  '.woff': 'font/woff', '.woff2': 'font/woff2',
+};
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const json = (res, status, value) => {
@@ -44,6 +53,7 @@ async function readJson(req) {
 
 export function createCollaborationServer({
   dataDir = process.env.OFMP_COLLAB_DATA_DIR || path.resolve('.collaboration-data'),
+  webRoot = process.env.OFMP_WEB_ROOT || path.resolve('public'),
   allowedOrigins = (process.env.OFMP_COLLAB_ALLOWED_ORIGINS || 'null,http://127.0.0.1:4173,http://localhost:4173')
     .split(',').map(origin => origin.trim()).filter(Boolean),
   registrationInviteCode = process.env.OFMP_MEMBER_INVITE_CODE,
@@ -62,6 +72,7 @@ export function createCollaborationServer({
     return req.socket.remoteAddress || 'unknown';
   };
   const memberLibrary = createMemberLibrary({ dataDir, inviteCode: registrationInviteCode, secureCookies, clientAddress, clock });
+  const staticRoot = path.resolve(webRoot);
   const secureRequest = req => req.socket.encrypted === true || (trustProxy &&
     String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase() === 'https');
   const rooms = new Map();
@@ -133,9 +144,31 @@ export function createCollaborationServer({
     rate.set(key, bucket);
     return bucket.count <= 180;
   };
+  const serveWeb = async (req, res, url) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 404, { error: '页面不存在' });
+    const requested = decodeURIComponent(url.pathname);
+    const relative = path.relative(staticRoot, path.resolve(staticRoot, `.${requested === '/' ? '/index.html' : requested}`));
+    if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
+      return json(res, 404, { error: '页面不存在' });
+    const target = path.join(staticRoot, relative);
+    let stat;
+    try { stat = await fs.stat(target); }
+    catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return json(res, 404, { error: '页面不存在' }); throw error; }
+    if (!stat.isFile()) return json(res, 404, { error: '页面不存在' });
+    const type = WEB_CONTENT_TYPES[path.extname(target).toLowerCase()] || 'application/octet-stream';
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    if (req.method === 'HEAD') return res.end();
+    res.end(await fs.readFile(target));
+  };
 
   const handle = async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === WEB_PREFIX) {
+      res.writeHead(308, { Location: `${WEB_PREFIX}/${url.search}` });
+      return res.end();
+    }
+    const inWebPrefix = url.pathname.startsWith(`${WEB_PREFIX}/`);
+    if (inWebPrefix) url.pathname = url.pathname.slice(WEB_PREFIX.length) || '/';
     const credentialed = url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/files');
     if (!cors(req, res, credentialed)) return json(res, 403, { error: '此网页来源不允许连接协作服务' });
     if (credentialed && requireSecureTransport && !secureRequest(req))
@@ -146,6 +179,7 @@ export function createCollaborationServer({
     if (req.method === 'GET' && url.pathname === '/api/health')
       return json(res, 200, { status: 'ok', protocol: 1 });
     if (await memberLibrary.handle(req, res, url)) return;
+    if (inWebPrefix) return serveWeb(req, res, url);
 
     if (req.method === 'POST' && url.pathname === '/api/collaboration/rooms') {
       const body = await readJson(req);

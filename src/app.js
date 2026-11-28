@@ -381,6 +381,13 @@ const collaborationProvider = new HttpCollaborationProvider({
     notify('收到协作更新，撤销记录已清空');
   },
 });
+const collaborationServerInput = $('collaborationServer');
+const collaborationLocalHost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+const collaborationHostedUnderOfmp = location.pathname === '/ofmp' || location.pathname.startsWith('/ofmp/');
+collaborationServerInput.value = collaborationLocalHost
+  ? `${location.protocol === 'https:' ? 'https' : 'http'}://${location.hostname}:8787`
+  : ['http:', 'https:'].includes(location.protocol)
+    ? `${location.origin}${collaborationHostedUnderOfmp ? '/ofmp' : ''}` : 'http://127.0.0.1:8787';
 installCloudFileLibrary({
   getProject: () => ({
     project: JSON.parse(JSON.stringify(roadMetricsForSave(project))),
