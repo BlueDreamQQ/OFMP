@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('desktop', {
   readClipboardImage: () => ipcRenderer.invoke('clipboard-image'),
   decodeGeoTIFF: (data, mode) => ipcRenderer.invoke('decode-geotiff', data, mode),
   readClipboard: () => ipcRenderer.invoke('clipboard-read'),
+  cloudRequest: (request) => ipcRenderer.invoke('cloud-api-request', request),
 });
 
 ipcRenderer.on('work-area', (_, insets) => {
