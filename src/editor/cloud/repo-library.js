@@ -9,7 +9,7 @@
  */
 
 const SETTINGS_KEY = 'ofmp.repo.settings';
-const DEFAULTS = { branch: 'main', dir: 'shared-maps' };
+const DEFAULTS = { repo: 'BlueDreamQQ/ofmp-map', branch: 'main', dir: 'shared-maps' };
 
 export function installRepoLibrary({ onOpen, isBusy = () => false } = {}) {
   const dialog = document.getElementById('repoLibraryDialog');
@@ -30,15 +30,15 @@ export function installRepoLibrary({ onOpen, isBusy = () => false } = {}) {
   });
 
   function restore() {
+    repoInput.value = DEFAULTS.repo;
+    branchInput.value = DEFAULTS.branch;
+    dirInput.value = DEFAULTS.dir;
     try {
       const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
       if (saved.repo) repoInput.value = saved.repo;
-      branchInput.value = saved.branch || DEFAULTS.branch;
-      dirInput.value = saved.dir || DEFAULTS.dir;
-    } catch {
-      branchInput.value = DEFAULTS.branch;
-      dirInput.value = DEFAULTS.dir;
-    }
+      if (saved.branch) branchInput.value = saved.branch;
+      if (saved.dir) dirInput.value = saved.dir;
+    } catch { /* Storage is optional; defaults stay. */ }
   }
 
   function persist() {

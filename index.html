@@ -287,9 +287,9 @@
         <button type="button" data-close="repoLibraryDialog">×</button>
       </div>
       <p class="cloud-library-note">从公开的 Gitee 仓库直接读取共享地图，不需要部署服务器。仓库里请放一个共享目录，目录中的 index.json 列出手册，地图文件与它放在同一目录。</p>
-      <label>仓库<input id="repoLibraryRepo" type="text" autocomplete="off" placeholder="BlueDreamQQ/ofmp-maps" /></label>
-      <label>分支<input id="repoLibraryBranch" type="text" autocomplete="off" placeholder="main" /></label>
-      <label>目录<input id="repoLibraryDir" type="text" autocomplete="off" placeholder="shared-maps" /></label>
+      <label>仓库<input id="repoLibraryRepo" type="text" autocomplete="off" placeholder="BlueDreamQQ/ofmp-map" value="BlueDreamQQ/ofmp-map" /></label>
+      <label>分支<input id="repoLibraryBranch" type="text" autocomplete="off" placeholder="main" value="main" /></label>
+      <label>目录<input id="repoLibraryDir" type="text" autocomplete="off" placeholder="shared-maps" value="shared-maps" /></label>
       <p class="cloud-library-note">index.json 示例：<code>{"version": 1, "maps": [{"name": "示例城市", "path": "sample-city.ofmp"}]}</code></p>
       <p id="repoLibraryStatus" role="status"></p>
       <div class="cloud-files-heading"><h3>共享地图</h3><button id="repoLibraryRefresh" type="button">刷新列表</button></div>
