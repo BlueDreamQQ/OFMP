@@ -41,13 +41,16 @@ export function installCloudFileLibrary({ getProject, getLocalRevision, onOpen, 
   async function request(route, { method = 'GET', body } = {}) {
     if (location.protocol === 'http:' && !localHost)
       throw new Error('账号和地图文件只能在 HTTPS 网站上访问，请让网站管理员启用 HTTPS');
-    const response = await fetch(apiBase() + route, {
-      method, credentials: 'include', cache: 'no-store',
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const result = response.headers.get('content-type')?.includes('application/json')
-      ? await response.json() : null;
+    const desktopRequest = window.desktop?.cloudRequest;
+    const response = desktopRequest
+      ? await desktopRequest({ baseUrl: apiBase(), route, method, body })
+      : await fetch(apiBase() + route, {
+        method, credentials: 'include', cache: 'no-store',
+        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    const result = desktopRequest ? response.data
+      : response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
     if (!response.ok) {
       if (response.status === 401) {
         state.user = null;

@@ -1,6 +1,7 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, screen, clipboard, nativeTheme, globalShortcut } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 // Keep Chromium's normal Windows compositor enabled. Earlier builds forced a
 // software/GPU-disabled path, which can lose its backing surface after a
 // minimize, Alt-Tab, or display change and leave the editor black.
@@ -22,6 +23,26 @@ const planetArchive = require('./planet-archive.cjs').createPlanetArchive(path.j
 const storage = createStorage(path.join(app.getPath('userData'), 'recovery'), planetArchive);
 const recent = require('./recent-files.cjs').createRecentFiles(app.getPath('userData'));
 const config = require('./app-config.cjs').createAppConfig(app.getPath('userData'));
+const cloudApiRequest = require('./cloud-api.cjs').createCloudApiRequest();
+const editorPageUrl = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+ipcMain.handle('cloud-api-request', (event, request) => {
+  if (event.sender !== win?.webContents || event.senderFrame?.url !== editorPageUrl)
+    throw Error('云端地图请求来源无效');
+  return cloudApiRequest(request);
+});
+const repoLibrary = require('./repo-library.cjs').createRepoLibrary();
+const assertEditorSender = event => {
+  if (event.sender !== win?.webContents || event.senderFrame?.url !== editorPageUrl)
+    throw Error('仓库地图请求来源无效');
+};
+ipcMain.handle('repo-library-list', (event, options) => {
+  assertEditorSender(event);
+  return repoLibrary.list(options);
+});
+ipcMain.handle('repo-library-read', (event, options) => {
+  assertEditorSender(event);
+  return repoLibrary.read(options);
+});
 ipcMain.handle('name-library-read', () => config.get('nameLibrary'));
 ipcMain.handle('name-library-write', (_, value) => {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
