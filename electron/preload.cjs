@@ -53,6 +53,9 @@ contextBridge.exposeInMainWorld('desktop', {
   repoTokenStatus: () => ipcRenderer.invoke('repo-token-status'),
   repoTokenSave: (token) => ipcRenderer.invoke('repo-token-save', token),
   repoTokenClear: () => ipcRenderer.invoke('repo-token-clear'),
+  repoWhoami: () => ipcRenderer.invoke('repo-whoami'),
+  repoCreateSpace: (options) => ipcRenderer.invoke('repo-space-create', options),
+  openExternal: (url) => ipcRenderer.invoke('open-external', url),
 });
 
 ipcRenderer.on('work-area', (_, insets) => {

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, screen, clipboard, nativeTheme, globalShortcut, safeStorage } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, screen, clipboard, nativeTheme, globalShortcut, safeStorage, shell } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -75,6 +75,26 @@ ipcMain.handle('repo-library-list', async (event, options) => {
 ipcMain.handle('repo-library-read', async (event, options) => {
   assertEditorSender(event);
   return repoLibrary.read({ ...options, token: await repoTokenFor(options) });
+});
+ipcMain.handle('repo-whoami', async event => {
+  assertEditorSender(event);
+  const token = await readRepoToken();
+  if (!token) throw Error('尚未保存 Gitee 访问令牌');
+  return repoLibrary.whoami({ token });
+});
+ipcMain.handle('repo-space-create', async (event, options) => {
+  assertEditorSender(event);
+  const token = await readRepoToken();
+  if (!token) throw Error('请先保存访问令牌，再创建私有空间');
+  return repoLibrary.createSpace({ ...options, token });
+});
+ipcMain.handle('open-external', async (event, url) => {
+  assertEditorSender(event);
+  const target = new URL(String(url));
+  if (target.protocol !== 'https:' || !['gitee.com', 'github.com'].includes(target.hostname))
+    throw Error('不允许打开该链接');
+  await shell.openExternal(target.href);
+  return { opened: target.href };
 });
 ipcMain.handle('repo-library-publish', async (event, options) => {
   assertEditorSender(event);

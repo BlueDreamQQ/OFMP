@@ -1,15 +1,23 @@
 /**
- * Read shared maps from a public Gitee repository instead of a collaboration
- * server.
+ * Read and write maps in a Gitee repository, without a collaboration server.
  *
  * All network access goes through the main process (window.desktop.repo*), so
  * the file:// page never needs CORS headers, the renderer cannot reach an
  * arbitrary host, and the access token stays in the main process.
+ *
+ * Three "spaces" share one dialog: the team's public repository, the member's
+ * own private repository (personal cloud), and a custom repository.
  */
 
-const SETTINGS_KEY = 'ofmp.repo.settings';
+const STORAGE_KEY = 'ofmp.repo.spaces';
 const CACHE_KEY = 'ofmp.repo.cache';
-const DEFAULTS = { repo: 'BlueDreamQQ/ofmp-map', branch: 'main', dir: 'shared-maps' };
+const TEAM = { repo: 'BlueDreamQQ/ofmp-map', branch: 'main', dir: 'shared-maps' };
+
+/** Electron wraps IPC failures in a prefix; show only the useful part. */
+function describe(error) {
+  const text = String(error?.message || error || '未知错误');
+  return text.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, '');
+}
 
 function readCache() {
   try { return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch { return null; }
@@ -19,13 +27,8 @@ function writeCache(value) {
   try { localStorage.setItem(CACHE_KEY, JSON.stringify(value)); } catch { /* Storage is optional. */ }
 }
 
-/** Electron wraps IPC failures in a prefix; show only the useful part. */
-function describe(error) {
-  const text = String(error?.message || error || '未知错误');
-  return text.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, '');
-}
-
-function ageLabel(timestamp) {  const minutes = Math.max(0, Math.round((Date.now() - Number(timestamp || 0)) / 60000));
+function ageLabel(timestamp) {
+  const minutes = Math.max(0, Math.round((Date.now() - Number(timestamp || 0)) / 60000));
   if (minutes < 1) return '刚刚';
   if (minutes < 60) return `${minutes} 分钟前`;
   const hours = Math.round(minutes / 60);
@@ -49,15 +52,19 @@ function suggestFileName(name) {
 export function installRepoLibrary({ onOpen, getProject } = {}) {
   const dialog = document.getElementById('repoLibraryDialog');
   if (!dialog) return;
+  const spaceSelect = document.getElementById('repoLibrarySpace');
   const repoInput = document.getElementById('repoLibraryRepo');
   const branchInput = document.getElementById('repoLibraryBranch');
   const dirInput = document.getElementById('repoLibraryDir');
-  const privateInput = document.getElementById('repoLibraryPrivate');
   const tokenInput = document.getElementById('repoLibraryToken');
   const tokenStatus = document.getElementById('repoLibraryTokenStatus');
   const tokenSave = document.getElementById('repoLibraryTokenSave');
   const tokenClear = document.getElementById('repoLibraryTokenClear');
-  const uploadSection = document.getElementById('repoLibraryUploadSection');
+  const tokenHelp = document.getElementById('repoLibraryTokenHelp');
+  const spaceSection = document.getElementById('repoLibrarySpaceSection');
+  const spaceName = document.getElementById('repoLibrarySpaceName');
+  const spaceCreate = document.getElementById('repoLibrarySpaceCreate');
+  const spaceStatus = document.getElementById('repoLibrarySpaceStatus');
   const uploadPath = document.getElementById('repoLibraryUploadPath');
   const uploadName = document.getElementById('repoLibraryUploadName');
   const uploadButton = document.getElementById('repoLibraryUpload');
@@ -66,31 +73,59 @@ export function installRepoLibrary({ onOpen, getProject } = {}) {
   const list = document.getElementById('repoLibraryList');
   const refreshButton = document.getElementById('repoLibraryRefresh');
 
+  let tokenSaved = false;
+
   const setStatus = text => { if (status) status.textContent = text; };
   const setUploadStatus = text => { if (uploadStatus) uploadStatus.textContent = text; };
+  const setSpaceStatus = text => { if (spaceStatus) spaceStatus.textContent = text; };
   const bridge = () => (typeof globalThis.desktop?.repoList === 'function' ? globalThis.desktop : null);
+
+  const space = () => spaceSelect?.value || 'team';
   const settings = () => ({
     repo: (repoInput?.value || '').trim(),
-    branch: (branchInput?.value || '').trim() || DEFAULTS.branch,
-    dir: (dirInput?.value || '').trim() || DEFAULTS.dir,
-    useToken: Boolean(privateInput?.checked),
+    branch: (branchInput?.value || '').trim() || 'main',
+    dir: (dirInput?.value || '').trim() || 'shared-maps',
+    useToken: tokenSaved,
   });
 
-  function restore() {
-    repoInput.value = DEFAULTS.repo;
-    branchInput.value = DEFAULTS.branch;
-    dirInput.value = DEFAULTS.dir;
+  function readState() {
     try {
-      const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-      if (saved.repo) repoInput.value = saved.repo;
-      if (saved.branch) branchInput.value = saved.branch;
-      if (saved.dir) dirInput.value = saved.dir;
-      if (saved.useToken) privateInput.checked = true;
-    } catch { /* Storage is optional; defaults stay. */ }
+      return { space: 'team', presets: {}, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') };
+    } catch {
+      return { space: 'team', presets: {} };
+    }
+  }
+
+  function writeState(value) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(value)); } catch { /* Storage is optional. */ }
+  }
+
+  function fill(fields) {
+    repoInput.value = fields?.repo || TEAM.repo;
+    branchInput.value = fields?.branch || TEAM.branch;
+    dirInput.value = fields?.dir || TEAM.dir;
+  }
+
+  function currentFields() {
+    return {
+      repo: (repoInput.value || '').trim(),
+      branch: (branchInput.value || '').trim() || 'main',
+      dir: (dirInput.value || '').trim() || 'shared-maps',
+    };
   }
 
   function persist() {
-    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings())); } catch { /* Storage is optional. */ }
+    const state = readState();
+    state.space = space();
+    state.presets = { ...state.presets, [space()]: currentFields() };
+    writeState(state);
+  }
+
+  function applySpace() {
+    const state = readState();
+    if (space() === 'team') fill(TEAM);
+    else fill(state.presets?.[space()] || {});
+    if (space() === 'private') spaceSection.open = true;
   }
 
   function clearList() { while (list.firstChild) list.firstChild.remove(); }
@@ -149,9 +184,18 @@ export function installRepoLibrary({ onOpen, getProject } = {}) {
     if (!desktop?.repoTokenStatus || !tokenStatus) return;
     try {
       const state = await desktop.repoTokenStatus();
-      tokenStatus.textContent = state.saved
-        ? (state.encrypted ? '已保存令牌（加密存储）' : '已保存令牌（未加密）')
-        : '尚未保存令牌';
+      tokenSaved = Boolean(state.saved);
+      if (!tokenSaved) { tokenStatus.textContent = '尚未保存令牌'; return; }
+      tokenStatus.textContent = state.encrypted ? '已保存令牌（加密）' : '已保存令牌（未加密）';
+      if (desktop.repoWhoami) {
+        try {
+          const who = await desktop.repoWhoami();
+          tokenStatus.textContent = `已登录 Gitee：${who.login}${who.name ? `（${who.name}）` : ''}`;
+        } catch (error) {
+          tokenStatus.textContent = `令牌无效：${describe(error)}`;
+          tokenSaved = false;
+        }
+      }
     } catch {
       tokenStatus.textContent = '';
     }
@@ -166,15 +210,19 @@ export function installRepoLibrary({ onOpen, getProject } = {}) {
     }
     persist();
     if (!settings().repo) { setStatus('请先填写仓库，例如 BlueDreamQQ/ofmp-map'); return; }
+    if (space() === 'private' && !tokenSaved) {
+      clearList();
+      setStatus('私有空间需要先在「访问令牌」里保存令牌');
+      return;
+    }
     refreshButton.disabled = true;
     setStatus('正在读取 index.json…');
     try {
       const result = await desktop.repoList(settings());
       renderMaps(result.maps);
-      setStatus(`共 ${result.maps.length} 张共享地图${settings().useToken ? '（私有仓库）' : ''}`);
+      setStatus(`共 ${result.maps.length} 张地图${space() === 'team' ? '（团队共享）' : '（私有空间）'}`);
       writeCache({ ...settings(), maps: result.maps, time: Date.now() });
     } catch (error) {
-      // Offline or a transient failure: keep the last successful list usable.
       const cached = readCache();
       const sameTarget = cached && cached.repo === settings().repo &&
         cached.branch === settings().branch && cached.dir === settings().dir;
@@ -200,6 +248,7 @@ export function installRepoLibrary({ onOpen, getProject } = {}) {
       await desktop.repoTokenSave(token);
       tokenInput.value = '';
       await refreshTokenStatus();
+      if (tokenSaved) await refresh();
     } catch (error) {
       if (tokenStatus) tokenStatus.textContent = `保存失败：${describe(error)}`;
     } finally {
@@ -212,9 +261,35 @@ export function installRepoLibrary({ onOpen, getProject } = {}) {
     if (!desktop?.repoTokenClear) return;
     try {
       await desktop.repoTokenClear();
+      tokenSaved = false;
       await refreshTokenStatus();
     } catch (error) {
       if (tokenStatus) tokenStatus.textContent = `清除失败：${describe(error)}`;
+    }
+  }
+
+  async function createSpace() {
+    const desktop = bridge();
+    if (!desktop?.repoCreateSpace) { setSpaceStatus('创建私有空间需要使用桌面版'); return; }
+    if (!tokenSaved) { setSpaceStatus('请先保存访问令牌'); return; }
+    const name = (spaceName?.value || '').trim();
+    if (!name) { setSpaceStatus('请填写仓库名，例如 ofmp-private'); return; }
+    spaceCreate.disabled = true;
+    setSpaceStatus('正在创建仓库并初始化清单…');
+    try {
+      const created = await desktop.repoCreateSpace({ name, dir: (dirInput.value || '').trim() || 'shared-maps' });
+      const state = readState();
+      state.presets = { ...state.presets, private: { repo: created.repo, branch: created.branch, dir: created.dir } };
+      state.space = 'private';
+      writeState(state);
+      spaceSelect.value = 'private';
+      fill(state.presets.private);
+      setSpaceStatus(`已创建 ${created.repo}（分支 ${created.branch}）`);
+      await refresh();
+    } catch (error) {
+      setSpaceStatus(`创建失败：${describe(error)}`);
+    } finally {
+      spaceCreate.disabled = false;
     }
   }
 
@@ -245,11 +320,17 @@ export function installRepoLibrary({ onOpen, getProject } = {}) {
     }
   }
 
-  restore();
+  const boot = readState();
+  if (spaceSelect) spaceSelect.value = boot.space || 'team';
+  fill(boot.presets?.[boot.space] || TEAM);
+  if (boot.space === 'private' && boot.presets?.private) fill(boot.presets.private);
+
+  spaceSelect.onchange = () => { applySpace(); persist(); refresh(); };
   refreshButton.onclick = refresh;
-  privateInput.onchange = () => { persist(); refresh(); };
   tokenSave.onclick = saveToken;
   tokenClear.onclick = clearToken;
+  tokenHelp.onclick = () => globalThis.desktop?.openExternal?.('https://gitee.com/profile/personal_access_tokens');
+  spaceCreate.onclick = createSpace;
   uploadButton.onclick = upload;
   for (const input of [repoInput, branchInput, dirInput]) input.addEventListener('change', persist);
   dialog.addEventListener('close', persist);
@@ -261,7 +342,6 @@ export function installRepoLibrary({ onOpen, getProject } = {}) {
       refreshTokenStatus();
       const project = typeof getProject === 'function' ? getProject() : null;
       if (project && !uploadPath.value) uploadPath.value = suggestFileName(project.name);
-      if (uploadSection) uploadSection.open = false;
       refresh();
     },
   };

@@ -287,21 +287,33 @@
         <h2>仓库地图</h2>
         <button type="button" data-close="repoLibraryDialog">×</button>
       </div>
-      <p class="cloud-library-note">从公开的 Gitee 仓库直接读取共享地图，不需要部署服务器。仓库里请放一个共享目录，目录中的 index.json 列出手册，地图文件与它放在同一目录。</p>
-      <label>仓库<input id="repoLibraryRepo" type="text" autocomplete="off" placeholder="BlueDreamQQ/ofmp-map" value="BlueDreamQQ/ofmp-map" /></label>
-      <label>分支<input id="repoLibraryBranch" type="text" autocomplete="off" placeholder="main" value="main" /></label>
-      <label>目录<input id="repoLibraryDir" type="text" autocomplete="off" placeholder="shared-maps" value="shared-maps" /></label>
+      <p class="cloud-library-note">不需要服务器：地图直接存在 Gitee 仓库里。团队共享用公开仓，私人存档用自己的私有仓。</p>
+      <label>空间<select id="repoLibrarySpace">
+        <option value="team">团队共享（公开仓）</option>
+        <option value="private">我的私有空间</option>
+        <option value="custom">自定义仓库</option>
+      </select></label>
+      <label>仓库<input id="repoLibraryRepo" type="text" autocomplete="off" placeholder="BlueDreamQQ/ofmp-map" /></label>
+      <label>分支<input id="repoLibraryBranch" type="text" autocomplete="off" placeholder="main" /></label>
+      <label>目录<input id="repoLibraryDir" type="text" autocomplete="off" placeholder="shared-maps" /></label>
       <p class="cloud-library-note">index.json 示例：<code>{"version": 1, "maps": [{"name": "示例城市", "path": "sample-city.ofmp"}]}</code></p>
-      <label class="cloud-library-check"><input id="repoLibraryPrivate" type="checkbox" /> 私有仓库（用访问令牌读取，可作为个人云端存档）</label>
       <details id="repoLibraryTokenSection">
         <summary>访问令牌</summary>
-        <p class="cloud-library-note">在 Gitee → 个人设置 → 私人令牌 生成，勾选 <code>projects</code> 权限。令牌只保存在本机，用系统凭证加密，不会写入地图或仓库。</p>
+        <p class="cloud-library-note">上传、访问私有仓都需要令牌。在 Gitee 生成并勾选 <code>projects</code> 权限；令牌只保存在本机，用系统凭证加密，不会写入地图或仓库。</p>
         <label>令牌<input id="repoLibraryToken" type="password" autocomplete="off" placeholder="粘贴令牌后点保存" /></label>
         <div class="cloud-member-row">
-          <button id="repoLibraryTokenSave" type="button">保存令牌</button>
+          <button id="repoLibraryTokenSave" type="button">保存并验证</button>
           <button id="repoLibraryTokenClear" type="button">清除令牌</button>
+          <button id="repoLibraryTokenHelp" type="button">去 Gitee 生成</button>
           <span id="repoLibraryTokenStatus" role="status"></span>
         </div>
+      </details>
+      <details id="repoLibrarySpaceSection">
+        <summary>创建我的私有空间</summary>
+        <p class="cloud-library-note">用你的账号新建一个私有仓并初始化地图清单。建好后可以直接在这里上传和打开，别人没有你的令牌看不到内容。</p>
+        <label>仓库名<input id="repoLibrarySpaceName" type="text" autocomplete="off" placeholder="ofmp-private" /></label>
+        <button id="repoLibrarySpaceCreate" type="button">创建私有空间</button>
+        <p id="repoLibrarySpaceStatus" role="status"></p>
       </details>
       <details id="repoLibraryUploadSection">
         <summary>上传当前地图到这个仓库</summary>
@@ -312,7 +324,7 @@
         <p id="repoLibraryUploadStatus" role="status"></p>
       </details>
       <p id="repoLibraryStatus" role="status"></p>
-      <div class="cloud-files-heading"><h3>共享地图</h3><button id="repoLibraryRefresh" type="button">刷新列表</button></div>
+      <div class="cloud-files-heading"><h3>地图</h3><button id="repoLibraryRefresh" type="button">刷新列表</button></div>
       <div id="repoLibraryList" class="cloud-files-list"></div>
     </dialog>
     <div id="toast" role="status"></div>

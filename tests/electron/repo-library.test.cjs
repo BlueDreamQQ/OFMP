@@ -153,3 +153,44 @@ test('publish refuses to run without a token or with an unsafe path', async () =
     /只能上传 OFMP 地图/,
   );
 });
+
+test('whoami identifies the token holder', async () => {
+  const { fetchImpl, calls } = stub(({ url }) => url.includes('/api/v5/user?')
+    ? { json: { login: 'alice', name: 'Alice' } }
+    : undefined);
+  const library = createRepoLibrary(fetchImpl);
+  const who = await library.whoami({ token: 'token12345678' });
+  assert.deepEqual(who, { login: 'alice', name: 'Alice' });
+  assert.match(calls[0].url, /\/api\/v5\/user\?access_token=token12345678$/);
+});
+
+test('whoami reports a rejected token clearly', async () => {
+  const library = createRepoLibrary(stub(() => ({ status: 401, json: { message: 'Bad credentials' } })).fetchImpl);
+  await assert.rejects(() => library.whoami({ token: 'token12345678' }), /令牌无效/);
+});
+
+test('createSpace creates a private repository and seeds the index', async () => {
+  const { fetchImpl, calls } = stub(({ url }) => {
+    if (url.includes('/api/v5/user?')) return { json: { login: 'alice' } };
+    if (url.endsWith('/api/v5/user/repos')) return { json: { default_branch: 'master' } };
+    if (url.includes('/contents/shared-maps/index.json')) return { json: {} };
+    return undefined;
+  });
+  const library = createRepoLibrary(fetchImpl);
+  const created = await library.createSpace({ token: 'token12345678', name: 'ofmp-private' });
+  assert.deepEqual(created, { repo: 'alice/ofmp-private', branch: 'master', dir: 'shared-maps', login: 'alice' });
+
+  const createCall = calls.find(call => call.method === 'POST' && call.url.endsWith('/api/v5/user/repos'));
+  assert.equal(createCall.body.name, 'ofmp-private');
+  assert.equal(createCall.body.private, true);
+
+  const seed = calls.find(call => call.method === 'POST' && call.url.includes('index.json'));
+  const seeded = JSON.parse(Buffer.from(seed.body.content, 'base64').toString('utf8'));
+  assert.deepEqual(seeded, { version: 1, maps: [] });
+});
+
+test('createSpace refuses names Gitee would reject', async () => {
+  const library = createRepoLibrary(stub(() => ({ json: { login: 'alice' } })).fetchImpl);
+  await assert.rejects(() => library.createSpace({ token: 'token12345678', name: 'a b' }), /仓库名/);
+});
+

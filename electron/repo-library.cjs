@@ -182,8 +182,7 @@ function createRepoLibrary(fetchImpl = globalThis.fetch) {
    * Upload a project and register it in index.json in the same call, so the map
    * appears in the list without a manual manifest edit.
    */
-  async function publish({ repo, branch, dir, path, project, token, name, author, message } = {}) {
-    const safeToken = parseToken(token);
+  async function publish({ repo, branch, dir, path, project, token, name, author, message } = {}) {    const safeToken = parseToken(token);
     const safePath = parseMapPath(path);
     if (!project || project.format !== 'ofmp') throw invalid('只能上传 OFMP 地图');
     const serialized = JSON.stringify(project);
@@ -226,7 +225,55 @@ function createRepoLibrary(fetchImpl = globalThis.fetch) {
     return { path: safePath, replaced: Boolean(existing), maps: manifest.maps.length };
   }
 
-  return { list, read, publish };
+  /** Identify the token holder, so the dialog can confirm the token works. */
+  async function whoami({ token } = {}) {
+    const safeToken = parseToken(token);
+    const response = await fetchImpl(
+      `https://${HOST}/api/v5/user?access_token=${encodeURIComponent(safeToken)}`,
+      { cache: 'no-store', redirect: 'follow' },
+    );
+    if (response.status === 401 || response.status === 403) throw Error('令牌无效，或没有 projects 权限');
+    if (!response.ok) throw Error(`Gitee 接口返回 ${response.status}`);
+    const user = await response.json();
+    return { login: String(user?.login || ''), name: String(user?.name || '') };
+  }
+
+  /**
+   * Create a private repository for personal cloud storage and seed its map
+   * index, so a new member needs one click instead of manual git work.
+   */
+  async function createSpace({ token, name, dir } = {}) {
+    const safeToken = parseToken(token);
+    const repoName = String(name || '').trim();
+    if (!/^[A-Za-z0-9._-]{2,60}$/.test(repoName))
+      throw invalid('仓库名只能包含字母、数字、点、下划线、连字符（2-60 位）');
+    const safeDir = parseDir(dir);
+    const me = await whoami({ token: safeToken });
+
+    const response = await fetchImpl(`https://${HOST}/api/v5/user/repos`, {
+      method: 'POST', cache: 'no-store', redirect: 'follow',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        access_token: safeToken, name: repoName, private: true, auto_init: true,
+        description: 'OFMP 私人云端存档',
+      }),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail = payload?.message || payload?.error || `HTTP ${response.status}`;
+      throw Error(`创建仓库失败：${detail}`);
+    }
+    const branch = String(payload?.default_branch || 'master');
+    const repo = `${me.login}/${repoName}`;
+    await apiPut({
+      repo, branch, dir: safeDir, file: 'index.json', token: safeToken,
+      text: JSON.stringify({ version: 1, maps: [] }, null, 2) + '\n',
+      message: 'Initialize the OFMP map index',
+    });
+    return { repo, branch, dir: safeDir, login: me.login };
+  }
+
+  return { list, read, publish, whoami, createSpace };
 }
 
 module.exports = {
