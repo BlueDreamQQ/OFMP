@@ -18,6 +18,7 @@
     "test:text-audit": "node --test tests/render/osm-text-audit.test.mjs",
     "test:interaction": "electron scripts/desktop/desktop-v4.cjs",
     "package:win": "node scripts/build/build-native-package.mjs win32",
+    "package:win:prebuilt": "node scripts/build/package-prebuilt.mjs win32",
     "test:latest": "electron scripts/desktop/desktop-latest.cjs",
     "test:editing": "electron scripts/desktop/desktop-editing.cjs",
     "format": "node --preserve-symlinks --preserve-symlinks-main scripts/dev/format.mjs",
