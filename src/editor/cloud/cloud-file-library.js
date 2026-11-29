@@ -226,8 +226,12 @@ export function installCloudFileLibrary({ getProject, getLocalRevision, onOpen, 
           inviteCode: data.get('inviteCode'), username: data.get('username'), password: data.get('password'),
         },
       });
-      state.user = result.user;
       registerForm.reset();
+      if (result?.pending) {
+        setStatus(result.message || '注册已提交，等待管理员审核通过后即可登录。');
+        return;
+      }
+      state.user = result.user;
       await loadFiles();
       setStatus(`账号已创建，欢迎 ${state.user.username}。`);
     } catch (error) { setStatus(error.message, true); }

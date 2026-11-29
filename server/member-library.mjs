@@ -55,9 +55,12 @@ function userFromCookie(req, sessions, users, cookieName, clock) {
 }
 
 export function createMemberLibrary({ dataDir, inviteCode = process.env.OFMP_MEMBER_INVITE_CODE || '',
+  adminToken = process.env.OFMP_ADMIN_TOKEN || '',
   secureCookies = process.env.OFMP_COOKIE_SECURE === 'true',
   clientAddress = req => req.socket.remoteAddress || 'unknown', clock = () => Date.now() } = {}) {
   if (!dataDir) throw new TypeError('成员文件库需要数据目录');
+  // With an admin token configured, new accounts stay pending until approved.
+  const requireApproval = Boolean(adminToken);
   const usersPath = path.join(dataDir, 'members.json');
   const filesPath = path.join(dataDir, 'files');
   const cookieName = secureCookies ? '__Host-ofmp_session' : 'ofmp_session';
@@ -126,7 +129,9 @@ export function createMemberLibrary({ dataDir, inviteCode = process.env.OFMP_MEM
   const userFor = (req, res) => {
     const user = userFromCookie(req, sessions, users, cookieName, clock);
     if (!user) json(res, 401, { error: '请先登录' });
-    return user;
+    else if (user.status && user.status !== 'approved') json(res, 403, { error: '账号未通过审核' });
+    else return user;
+    return null;
   };
   const saveUsers = () => atomicWrite(usersPath, JSON.stringify([...users.values()]));
   const fileFor = id => path.join(filesPath, `${id}.json`);
@@ -140,7 +145,7 @@ export function createMemberLibrary({ dataDir, inviteCode = process.env.OFMP_MEM
   const bytesOwnedBy = userId => [...files.values()].filter(file => file.ownerId === userId)
     .reduce((total, file) => total + Buffer.byteLength(JSON.stringify(file.project)), 0);
   const canAccess = (user, file) => file.visibility === 'shared' || file.ownerId === user.id;
-  const publicUser = user => ({ id: user.id, username: user.username, joinedAt: user.joinedAt });
+  const publicUser = user => ({ id: user.id, username: user.username, joinedAt: user.joinedAt, status: user.status || 'approved' });
   const fileSummary = (file, currentUserId) => ({
     id: file.id, name: file.name, visibility: file.visibility, revision: file.revision,
     owner: users.get(file.ownerId)?.username || '已注销成员', updatedAt: file.updatedAt,
@@ -159,6 +164,8 @@ export function createMemberLibrary({ dataDir, inviteCode = process.env.OFMP_MEM
           throw new Error('成员文件包含无效记录');
         users.set(user.id, user);
         usernameIndex.set(user.username, user.id);
+        // Accounts created before approval existed are trusted.
+        if (!user.status) user.status = 'approved';
       }
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
 
@@ -180,6 +187,39 @@ export function createMemberLibrary({ dataDir, inviteCode = process.env.OFMP_MEM
 
   async function handle(req, res, url) {
     if (!ready) throw fail(503, '成员文件库尚未就绪');
+    if (url.pathname.startsWith('/api/admin/')) {
+      if (!adminToken) return json(res, 404, { error: '管理接口未启用' });
+      const supplied = req.headers['x-admin-token'] || url.searchParams.get('admin_token') || '';
+      if (!sameSecret(supplied, adminToken)) return json(res, 403, { error: '管理令牌无效' });
+      if (req.method === 'GET' && url.pathname === '/api/admin/members') {
+        const members = [...users.values()]
+          .map(user => ({
+            username: user.username, status: user.status || 'approved',
+            joinedAt: user.joinedAt, files: [...files.values()].filter(file => file.ownerId === user.id).length,
+          }))
+          .sort((left, right) => (left.status === 'pending' ? -1 : 0) - (right.status === 'pending' ? -1 : 0) ||
+            (left.joinedAt || 0) - (right.joinedAt || 0));
+        return json(res, 200, { members, approvalRequired: requireApproval });
+      }
+      const memberMatch = /^\/api\/admin\/members\/([A-Za-z0-9_]{3,32})$/.exec(url.pathname);
+      if (memberMatch && req.method === 'POST') {
+        const body = await readJson(req, 4096);
+        const status = body?.status;
+        if (!['approved', 'pending', 'rejected'].includes(status)) throw fail(400, '成员状态无效');
+        return lock('members', async () => {
+          const user = users.get(usernameIndex.get(memberMatch[1].toLowerCase()));
+          if (!user) return json(res, 404, { error: '成员不存在' });
+          user.status = status;
+          await saveUsers();
+          if (status !== 'approved') {
+            for (const [key, session] of sessions)
+              if (session.userId === user.id) sessions.delete(key);
+          }
+          return json(res, 200, { member: { username: user.username, status } });
+        });
+      }
+      return json(res, 404, { error: '管理接口不存在' });
+    }
     if (url.pathname.startsWith('/api/auth/')) {
       if (req.method === 'POST' && url.pathname === '/api/auth/register') {
         if (!attemptAllowed(req, 'register', 12, 60 * 60_000))
@@ -200,11 +240,17 @@ export function createMemberLibrary({ dataDir, inviteCode = process.env.OFMP_MEM
             id: randomBytes(12).toString('hex'), username,
             passwordSalt: salt.toString('hex'), passwordHash: passwordHash.toString('hex'),
             joinedAt: clock(),
+            status: requireApproval ? 'pending' : 'approved',
           };
           users.set(user.id, user);
           usernameIndex.set(username, user.id);
           try { await saveUsers(); }
           catch (error) { users.delete(user.id); usernameIndex.delete(username); throw error; }
+          if (user.status === 'pending')
+            return json(res, 202, {
+              pending: true,
+              message: '注册已提交，等待管理员审核通过后即可登录',
+            });
           setSession(res, user);
           return json(res, 201, { user: publicUser(user) });
         });
@@ -223,6 +269,13 @@ export function createMemberLibrary({ dataDir, inviteCode = process.env.OFMP_MEM
         const candidate = await scrypt(password, Buffer.from(user.passwordSalt, 'hex'), 64, SCRYPT_OPTIONS);
         if (!timingSafeEqual(candidate, Buffer.from(user.passwordHash, 'hex')))
           return json(res, 401, { error: '用户名或密码错误' });
+        if (user.status && user.status !== 'approved')
+          return json(res, 403, {
+            error: user.status === 'pending'
+              ? '账号正在等待管理员审核，通过后即可登录'
+              : '账号未通过审核，请联系管理员',
+            status: user.status,
+          });
         setSession(res, user);
         return json(res, 200, { user: publicUser(user) });
       }

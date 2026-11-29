@@ -302,3 +302,75 @@ test('can require HTTPS before serving account and file routes', async t => {
   assert.equal(response.response.status, 400);
   assert.match(response.data.error, /HTTPS/);
 });
+
+test('new accounts stay pending until an administrator approves them', async t => {
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), 'ofmp-approval-'));
+  const origin = 'http://localhost:4173';
+  const adminToken = 'review-token-9f2c';
+  const service = createCollaborationServer({
+    dataDir, allowedOrigins: [origin], registrationInviteCode: 'team-invite-code', adminToken, secureCookies: false,
+  });
+  const address = await service.listen({ host: '127.0.0.1', port: 0 });
+  const base = `http://127.0.0.1:${address.port}`;
+  t.after(async () => {
+    await service.close();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  const password = 'correct horse battery';
+  const registered = await call(base, '/api/auth/register', {
+    method: 'POST', origin,
+    body: { inviteCode: 'team-invite-code', username: 'carol_1', password },
+  });
+  assert.equal(registered.response.status, 202);
+  assert.equal(registered.data.pending, true);
+  assert.equal(registered.response.headers.get('set-cookie'), null, 'pending accounts get no session');
+
+  const blocked = await call(base, '/api/auth/login', {
+    method: 'POST', origin, body: { username: 'carol_1', password },
+  });
+  assert.equal(blocked.response.status, 403);
+  assert.match(blocked.data.error, /审核/);
+
+  const wrongAdmin = await fetch(`${base}/api/admin/members`, { headers: { 'X-Admin-Token': 'wrong' } });
+  assert.equal(wrongAdmin.status, 403);
+
+  const listed = await fetch(`${base}/api/admin/members`, { headers: { 'X-Admin-Token': adminToken } });
+  const roster = await listed.json();
+  assert.equal(roster.approvalRequired, true);
+  assert.deepEqual(roster.members.map(member => [member.username, member.status]), [['carol_1', 'pending']]);
+
+  const approve = await fetch(`${base}/api/admin/members/carol_1`, {
+    method: 'POST',
+    headers: { 'X-Admin-Token': adminToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'approved' }),
+  });
+  assert.equal(approve.status, 200);
+
+  const login = await call(base, '/api/auth/login', {
+    method: 'POST', origin, body: { username: 'carol_1', password },
+  });
+  assert.equal(login.response.status, 200);
+  const cookie = login.response.headers.get('set-cookie').split(';')[0];
+
+  const created = await call(base, '/api/files', {
+    method: 'POST', origin, cookie,
+    body: { project: projectFixture(), name: '我的云端私人地图', visibility: 'private' },
+  });
+  assert.equal(created.response.status, 201);
+
+  const mine = await call(base, '/api/files', { origin, cookie });
+  assert.equal(mine.response.status, 200);
+  assert.equal(mine.data.files.length, 1);
+  assert.equal(mine.data.files[0].ownedByMe, true);
+  assert.equal(mine.data.files[0].visibility, 'private');
+
+  // Revoking approval must also drop the live session.
+  await fetch(`${base}/api/admin/members/carol_1`, {
+    method: 'POST',
+    headers: { 'X-Admin-Token': adminToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'rejected' }),
+  });
+  const revoked = await call(base, '/api/files', { origin, cookie });
+  assert.ok([401, 403].includes(revoked.response.status), 'session must stop working after rejection');
+});

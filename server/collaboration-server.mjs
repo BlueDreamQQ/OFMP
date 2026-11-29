@@ -57,6 +57,7 @@ export function createCollaborationServer({
   allowedOrigins = (process.env.OFMP_COLLAB_ALLOWED_ORIGINS || 'null,http://127.0.0.1:4173,http://localhost:4173')
     .split(',').map(origin => origin.trim()).filter(Boolean),
   registrationInviteCode = process.env.OFMP_MEMBER_INVITE_CODE,
+  adminToken = process.env.OFMP_ADMIN_TOKEN || '',
   secureCookies = process.env.OFMP_COOKIE_SECURE === 'true',
   trustProxy = process.env.OFMP_TRUST_PROXY === 'true',
   requireSecureTransport = process.env.NODE_ENV === 'production' || process.env.OFMP_REQUIRE_HTTPS === 'true',
@@ -71,7 +72,7 @@ export function createCollaborationServer({
     }
     return req.socket.remoteAddress || 'unknown';
   };
-  const memberLibrary = createMemberLibrary({ dataDir, inviteCode: registrationInviteCode, secureCookies, clientAddress, clock });
+  const memberLibrary = createMemberLibrary({ dataDir, inviteCode: registrationInviteCode, adminToken, secureCookies, clientAddress, clock });
   const staticRoot = path.resolve(webRoot);
   const secureRequest = req => req.socket.encrypted === true || (trustProxy &&
     String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase() === 'https');
