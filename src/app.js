@@ -159,6 +159,7 @@ import { ProjectRepository } from './editor/state/project-repository.js';
 import { ProjectTransactionBridge, applyProjectTransaction } from './editor/collaboration/project-transactions.js';
 import { HttpCollaborationProvider } from './editor/collaboration/http-collaboration-provider.js';
 import { installCloudFileLibrary } from './editor/cloud/cloud-file-library.js';
+import { installRepoLibrary } from './editor/cloud/repo-library.js';
 import { isRoad, isRail, defaultLevel, osmHighway } from './editor/model/catalog.js';
 import { detachNode, remapNodes, spanNodes } from './editor/geometry/bridges.js';
 import { projectSettings, shortcutSettings, fitCanvasToContent } from './editor/ui/project-settings.js';
@@ -413,6 +414,23 @@ installCloudFileLibrary({
     $('saveState').textContent = '云端地图已保存';
   },
 });
+const repoLibrary = installRepoLibrary({
+  onOpen: async incoming => {
+    if (collaborationProvider.getState().status !== 'offline') {
+      notify('请先离开实时协作房间，再打开仓库地图');
+      return false;
+    }
+    if (dirty && !confirm('打开仓库地图会切换当前地图。当前未保存的修改会保留在本机恢复记录中，继续吗？'))
+      return false;
+    await loadProject(incoming);
+    openedProjectFile = null;
+    dirty = false;
+    $('saveState').textContent = '已打开仓库地图';
+    return true;
+  },
+  isBusy: () => collaborationProvider.getState().status !== 'offline',
+});
+if (repoLibrary) $('repoLibraryOpen').onclick = () => repoLibrary.open();
 window.ofmpCollaboration = Object.freeze({
   createRoom: options => collaborationProvider.createRoom({ ...options, project: structuredClone(project) }),
   joinRoom: options => {

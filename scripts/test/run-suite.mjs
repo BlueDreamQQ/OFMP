@@ -8,6 +8,7 @@ const files = [
   "tests/collaboration/http-provider.test.mjs",
   "tests/collaboration/project-transactions.test.mjs",
   "tests/electron/cloud-api.test.cjs",
+  "tests/electron/repo-library.test.cjs",
   "tests/engineering/radius-step-current.test.mjs",
   "tests/model/history-node-blocks-current.test.mjs",
   "tests/ui/name-library.test.mjs",

@@ -75,6 +75,7 @@
           </div>
           <div>
             <button id="cloudFilesOpen" title="登录并管理个人私有地图和团队共享地图">云端地图</button>
+            <button id="repoLibraryOpen" title="从公开的 Gitee 仓库读取共享地图，不需要服务器">仓库地图</button>
             <button id="collaborationOpen" title="创建或加入多人协作房间">协作</button>
             <button id="undo" title="撤销上一步修改">↶</button><button id="redo" title="恢复已撤销的修改">↷</button
             ><button id="fit" title="缩放并居中显示整个画布">适合画布</button>
@@ -279,6 +280,20 @@
         <div class="cloud-files-heading"><h3>可访问的地图</h3><button id="cloudRefresh" type="button">刷新</button></div>
         <div id="cloudFilesList" class="cloud-files-list"></div>
       </section>
+    </dialog>
+    <dialog id="repoLibraryDialog" class="editor-dialog cloud-library-dialog">
+      <div class="dialog-heading">
+        <h2>仓库地图</h2>
+        <button type="button" data-close="repoLibraryDialog">×</button>
+      </div>
+      <p class="cloud-library-note">从公开的 Gitee 仓库直接读取共享地图，不需要部署服务器。仓库里请放一个共享目录，目录中的 index.json 列出手册，地图文件与它放在同一目录。</p>
+      <label>仓库<input id="repoLibraryRepo" type="text" autocomplete="off" placeholder="BlueDreamQQ/ofmp-maps" /></label>
+      <label>分支<input id="repoLibraryBranch" type="text" autocomplete="off" placeholder="main" /></label>
+      <label>目录<input id="repoLibraryDir" type="text" autocomplete="off" placeholder="shared-maps" /></label>
+      <p class="cloud-library-note">index.json 示例：<code>{"version": 1, "maps": [{"name": "示例城市", "path": "sample-city.ofmp"}]}</code></p>
+      <p id="repoLibraryStatus" role="status"></p>
+      <div class="cloud-files-heading"><h3>共享地图</h3><button id="repoLibraryRefresh" type="button">刷新列表</button></div>
+      <div id="repoLibraryList" class="cloud-files-list"></div>
     </dialog>
     <div id="toast" role="status"></div>
     <script type="module" src="src/app.js"></script>

@@ -30,6 +30,19 @@ ipcMain.handle('cloud-api-request', (event, request) => {
     throw Error('云端地图请求来源无效');
   return cloudApiRequest(request);
 });
+const repoLibrary = require('./repo-library.cjs').createRepoLibrary();
+const assertEditorSender = event => {
+  if (event.sender !== win?.webContents || event.senderFrame?.url !== editorPageUrl)
+    throw Error('仓库地图请求来源无效');
+};
+ipcMain.handle('repo-library-list', (event, options) => {
+  assertEditorSender(event);
+  return repoLibrary.list(options);
+});
+ipcMain.handle('repo-library-read', (event, options) => {
+  assertEditorSender(event);
+  return repoLibrary.read(options);
+});
 ipcMain.handle('name-library-read', () => config.get('nameLibrary'));
 ipcMain.handle('name-library-write', (_, value) => {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "maps": [
+    {
+      "name": "示例城市",
+      "path": "sample-city.ofmp",
+      "author": "OFMP",
+      "updated": "2026-11-29",
+      "note": "内置示例地图，可直接打开"
+    }
+  ]
+}
