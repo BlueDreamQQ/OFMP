@@ -9,9 +9,15 @@
  * Repository layout consumed here:
  *   <dir>/index.json          { version, maps: [{ name, path, updated, author }] }
  *   <dir>/<path>              an .ofmp project (JSON)
+ *
+ * Anonymous reads use the raw file endpoint. When an access token is supplied
+ * the Contents API is used instead, which is the only way to reach a private
+ * repository.
  */
 const MAX_INDEX_BYTES = 2 * 1024 * 1024;
 const MAX_MAP_BYTES = 24 * 1024 * 1024;
+const MAX_PROJECT_BYTES = 16 * 1024 * 1024;
+const MAX_TOKEN = 400;
 const HOST = 'gitee.com';
 const OWNER_REPO = /^[A-Za-z0-9_.-]{1,64}\/[A-Za-z0-9_.-]{1,64}$/;
 const SEGMENT = /^[A-Za-z0-9._-]{1,80}$/;
@@ -22,7 +28,7 @@ const invalid = message => new TypeError(message);
 /** Accept "owner/repo" or a gitee.com URL and return "owner/repo". */
 function parseRepo(value) {
   const text = String(value || '').trim().replace(/\/+$/, '');
-  if (!text) throw invalid('请填写 Gitee 仓库，例如 BlueDreamQQ/ofmp-maps');
+  if (!text) throw invalid('请填写 Gitee 仓库，例如 BlueDreamQQ/ofmp-map');
   let ownerRepo = text;
   if (/^https?:\/\//i.test(text)) {
     let url;
@@ -61,12 +67,29 @@ function parseMapPath(value) {
   return text;
 }
 
+function parseToken(value) {
+  const text = String(value ?? '').trim();
+  if (!text) throw invalid('请先保存 Gitee 访问令牌');
+  if (text.length > MAX_TOKEN) throw invalid('访问令牌过长');
+  if (!/^[A-Za-z0-9_-]+$/.test(text)) throw invalid('访问令牌含有不支持的字符');
+  return text;
+}
+
 function rawUrl({ repo, branch, dir, file }) {
   const ownerRepo = parseRepo(repo);
   const safeBranch = parseBranch(branch);
   const safeDir = parseDir(dir);
   const safeFile = file === 'index.json' ? file : parseMapPath(file);
   return `https://${HOST}/${ownerRepo}/raw/${safeBranch}/${safeDir}/${safeFile}`;
+}
+
+function apiUrl({ repo, branch, dir, file }) {
+  const ownerRepo = parseRepo(repo);
+  const safeBranch = parseBranch(branch);
+  const safeDir = parseDir(dir);
+  const safeFile = file === 'index.json' ? file : parseMapPath(file);
+  const encoded = `${safeDir}/${safeFile}`.split('/').map(encodeURIComponent).join('/');
+  return `https://${HOST}/api/v5/repos/${ownerRepo}/contents/${encoded}?ref=${encodeURIComponent(safeBranch)}`;
 }
 
 function normalizeEntry(value) {
@@ -90,12 +113,55 @@ async function readBounded(fetchImpl, url, limit) {
   return new TextDecoder('utf-8').decode(buffer);
 }
 
+const decodeBase64 = value => Buffer.from(String(value || '').replace(/\s+/g, ''), 'base64').toString('utf8');
+const encodeBase64 = value => Buffer.from(value, 'utf8').toString('base64');
+
 function createRepoLibrary(fetchImpl = globalThis.fetch) {
   if (typeof fetchImpl !== 'function') throw new TypeError('当前运行环境不支持网络请求');
 
-  async function list({ repo, branch, dir } = {}) {
-    const url = rawUrl({ repo, branch, dir, file: 'index.json' });
-    const text = await readBounded(fetchImpl, url, MAX_INDEX_BYTES);
+  async function apiGet({ repo, branch, dir, file, token }) {
+    const url = `${apiUrl({ repo, branch, dir, file })}&access_token=${encodeURIComponent(parseToken(token))}`;
+    const response = await fetchImpl(url, { cache: 'no-store', redirect: 'follow' });
+    if (response.status === 404) return null;
+    if (!response.ok) throw Error(`Gitee 接口返回 ${response.status}，请检查令牌权限与仓库是否存在`);
+    const payload = await response.json();
+    if (!payload || typeof payload.content !== 'string') throw Error('Gitee 接口没有返回文件内容，可能文件过大');
+    return { text: decodeBase64(payload.content), sha: payload.sha };
+  }
+
+  async function apiPut({ repo, branch, dir, file, token, text, message, sha }) {
+    const body = {
+      access_token: parseToken(token),
+      content: encodeBase64(text),
+      message: message || `Update ${file}`,
+      branch: parseBranch(branch),
+      ...(sha ? { sha } : {}),
+    };
+    const response = await fetchImpl(apiUrl({ repo, branch, dir, file }), {
+      method: 'POST', cache: 'no-store', redirect: 'follow',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail = payload?.message || payload?.error || `HTTP ${response.status}`;
+      throw Error(`上传失败：${detail}`);
+    }
+    return payload;
+  }
+
+  async function readText({ repo, branch, dir, file, token, limit }) {
+    if (token) {
+      const result = await apiGet({ repo, branch, dir, file, token });
+      if (!result) throw Error('仓库里没有这个文件');
+      if (Buffer.byteLength(result.text, 'utf8') > limit) throw Error('仓库文件超过大小限制');
+      return result.text;
+    }
+    return readBounded(fetchImpl, rawUrl({ repo, branch, dir, file }), limit);
+  }
+
+  async function list({ repo, branch, dir, token } = {}) {
+    const text = await readText({ repo, branch, dir, file: 'index.json', token, limit: MAX_INDEX_BYTES });
     let manifest;
     try { manifest = JSON.parse(text); } catch { throw Error('index.json 不是有效的 JSON'); }
     const maps = Array.isArray(manifest?.maps) ? manifest.maps.map(normalizeEntry).filter(Boolean) : [];
@@ -103,17 +169,66 @@ function createRepoLibrary(fetchImpl = globalThis.fetch) {
     return { repo: parseRepo(repo), branch: parseBranch(branch), dir: parseDir(dir), maps };
   }
 
-  async function read({ repo, branch, dir, path } = {}) {
+  async function read({ repo, branch, dir, path, token } = {}) {
     const safePath = parseMapPath(path);
-    const url = rawUrl({ repo, branch, dir, file: safePath });
-    const text = await readBounded(fetchImpl, url, MAX_MAP_BYTES);
+    const text = await readText({ repo, branch, dir, file: safePath, token, limit: MAX_MAP_BYTES });
     let project;
     try { project = JSON.parse(text); } catch { throw Error('地图文件不是有效的 JSON'); }
     if (project?.format !== 'ofmp') throw Error('该文件不是 OFMP 地图');
     return project;
   }
 
-  return { list, read };
+  /**
+   * Upload a project and register it in index.json in the same call, so the map
+   * appears in the list without a manual manifest edit.
+   */
+  async function publish({ repo, branch, dir, path, project, token, name, author, message } = {}) {
+    const safeToken = parseToken(token);
+    const safePath = parseMapPath(path);
+    if (!project || project.format !== 'ofmp') throw invalid('只能上传 OFMP 地图');
+    const serialized = JSON.stringify(project);
+    if (Buffer.byteLength(serialized, 'utf8') > MAX_PROJECT_BYTES) throw invalid('地图超过 16 MB，暂不支持直接上传');
+
+    const existing = await apiGet({ repo, branch, dir, file: safePath, token: safeToken });
+    await apiPut({
+      repo, branch, dir, file: safePath, token: safeToken, text: serialized,
+      message: message || `Add ${safePath}`, sha: existing?.sha,
+    });
+
+    const manifestText = await readText({
+      repo, branch, dir, file: 'index.json', token: safeToken, limit: MAX_INDEX_BYTES,
+    }).catch(() => null);
+    let manifest = { version: 1, maps: [] };
+    if (manifestText) {
+      try { manifest = JSON.parse(manifestText); } catch { manifest = { version: 1, maps: [] }; }
+    }
+    if (!Array.isArray(manifest.maps)) manifest.maps = [];
+    // Drop entries the app would refuse to open anyway, so a broken manifest heals.
+    manifest.maps = manifest.maps.map(normalizeEntry).filter(Boolean);
+    const entry = {
+      name: String(name || project.name || safePath.replace(/\.ofmp$/i, '')).slice(0, 120),
+      path: safePath,
+      author: String(author || '').slice(0, 80),
+      updated: new Date().toISOString().slice(0, 10),
+    };
+    const index = manifest.maps.findIndex(item => item && item.path === safePath);
+    if (index >= 0) manifest.maps[index] = { ...manifest.maps[index], ...entry };
+    else manifest.maps.push(entry);
+    manifest.version = manifest.version || 1;
+
+    const manifestSha = await apiGet({ repo, branch, dir, file: 'index.json', token: safeToken });
+    await apiPut({
+      repo, branch, dir, file: 'index.json', token: safeToken,
+      text: JSON.stringify(manifest, null, 2) + '\n',
+      message: message || `Register ${safePath}`,
+      sha: manifestSha?.sha,
+    });
+    return { path: safePath, replaced: Boolean(existing), maps: manifest.maps.length };
+  }
+
+  return { list, read, publish };
 }
 
-module.exports = { createRepoLibrary, parseRepo, parseBranch, parseDir, parseMapPath, rawUrl };
+module.exports = {
+  createRepoLibrary, parseRepo, parseBranch, parseDir, parseMapPath, parseToken, rawUrl, apiUrl,
+};

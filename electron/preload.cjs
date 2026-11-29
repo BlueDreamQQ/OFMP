@@ -49,6 +49,10 @@ contextBridge.exposeInMainWorld('desktop', {
   cloudRequest: (request) => ipcRenderer.invoke('cloud-api-request', request),
   repoList: (options) => ipcRenderer.invoke('repo-library-list', options),
   repoRead: (options) => ipcRenderer.invoke('repo-library-read', options),
+  repoPublish: (options) => ipcRenderer.invoke('repo-library-publish', options),
+  repoTokenStatus: () => ipcRenderer.invoke('repo-token-status'),
+  repoTokenSave: (token) => ipcRenderer.invoke('repo-token-save', token),
+  repoTokenClear: () => ipcRenderer.invoke('repo-token-clear'),
 });
 
 ipcRenderer.on('work-area', (_, insets) => {

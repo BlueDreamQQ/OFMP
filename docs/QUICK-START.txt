@@ -14,22 +14,32 @@
   3. 找到要的地图，点「打开」
 
 三、把地图分享给团队
-  1. OFMP 里 Ctrl+S 保存成 .ofmp 文件
-  2. 打开 https://gitee.com/BlueDreamQQ/ofmp-map
-     进入 shared-maps/，上传你的 .ofmp
-  3. 编辑同目录的 index.json，在 maps 数组里加一条：
-     { "name": "地图名", "path": "你的文件名.ofmp", "author": "你的名字", "updated": "2026-11-29" }
-     注意 path 必须和文件名完全一致，条目之间用英文逗号
-  4. 提交（Commit），队友点一次「刷新列表」即可看到
+  方式 A（软件内上传，推荐）
+    1. 先在「访问令牌」里保存一次 Gitee 私人令牌
+       （Gitee → 设置 → 私人令牌 → 勾 projects 权限）
+    2. 展开「上传当前地图到这个仓库」
+    3. 填一个英文文件名，点「上传并登记」
+    4. 会自动写进 shared-maps/ 并登记到 index.json，队友刷新即可见
 
-四、注意
-  - 单张地图不超过 24 MB
-  - 仓库是公开的，任何人都能下载，不要放敏感内容
-  - 软件只从仓库拉取，不会自动上传
+  方式 B（网页）
+    1. OFMP 里 Ctrl+S 保存成 .ofmp
+    2. 打开 https://gitee.com/BlueDreamQQ/ofmp-map → shared-maps/ → 上传文件
+    3. 编辑同目录 index.json，在 maps 数组里加一条：
+       { "name": "地图名", "path": "文件名.ofmp", "author": "你的名字", "updated": "2026-11-29" }
+    4. 提交（Commit）
 
-五、出问题时
+四、私人云端存档
+  自己新建一个"私有"仓，放 shared-maps/index.json = {"version":1,"maps":[]}
+  软件里把仓库改成它、勾上「私有仓库」、保存令牌，即可只给自己看。
+
+五、注意
+  - 软件内上传单张不超过 16 MB；更大的用网页上传
+  - 公开仓任何人都能下载，不要放敏感内容
+  - 「协作」与「云端地图」两个入口需要服务器，暂时用不了
+
+六、出问题时
   - 完整说明：同目录 README.md
   - 启动异常：双击 diagnose.cmd，把 ofmp-diagnose.txt 发给维护者
-  - 命令行排查：在文件夹里 Shift+右键 →「在此处打开 PowerShell 窗口」→ .\OFMP.exe --enable-logging
+  - 命令行排查：文件夹里 Shift+右键 →「在此处打开 PowerShell 窗口」→ .\OFMP.exe --enable-logging
 
 维护者：BlueDreamQQ

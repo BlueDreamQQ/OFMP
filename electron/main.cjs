@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, screen, clipboard, nativeTheme, globalShortcut } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, screen, clipboard, nativeTheme, globalShortcut, safeStorage } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -35,13 +35,50 @@ const assertEditorSender = event => {
   if (event.sender !== win?.webContents || event.senderFrame?.url !== editorPageUrl)
     throw Error('仓库地图请求来源无效');
 };
-ipcMain.handle('repo-library-list', (event, options) => {
+// The access token never leaves the main process: the renderer can store and
+// clear it, but reads and uploads receive it here.
+const repoTokenPath = () => path.join(app.getPath('userData'), 'gitee-token.bin');
+async function readRepoToken() {
+  try {
+    const data = await fs.readFile(repoTokenPath());
+    if (!data?.length) return '';
+    return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(data) : '';
+  } catch { return ''; }
+}
+async function repoTokenFor(options) {
+  if (!options?.useToken) return '';
+  const token = await readRepoToken();
+  if (!token) throw Error('尚未保存 Gitee 访问令牌，无法访问私有仓库');
+  return token;
+}
+ipcMain.handle('repo-token-status', async event => {
   assertEditorSender(event);
-  return repoLibrary.list(options);
+  return { saved: Boolean(await readRepoToken()), encrypted: safeStorage.isEncryptionAvailable() };
 });
-ipcMain.handle('repo-library-read', (event, options) => {
+ipcMain.handle('repo-token-save', async (event, token) => {
   assertEditorSender(event);
-  return repoLibrary.read(options);
+  const value = String(token || '').trim();
+  if (!/^[A-Za-z0-9_-]{8,400}$/.test(value)) throw Error('访问令牌格式不正确');
+  if (!safeStorage.isEncryptionAvailable()) throw Error('系统凭证加密不可用，无法安全保存令牌');
+  await fs.writeFile(repoTokenPath(), safeStorage.encryptString(value), { mode: 0o600 });
+  return { saved: true };
+});
+ipcMain.handle('repo-token-clear', async event => {
+  assertEditorSender(event);
+  await fs.rm(repoTokenPath(), { force: true });
+  return { saved: false };
+});
+ipcMain.handle('repo-library-list', async (event, options) => {
+  assertEditorSender(event);
+  return repoLibrary.list({ ...options, token: await repoTokenFor(options) });
+});
+ipcMain.handle('repo-library-read', async (event, options) => {
+  assertEditorSender(event);
+  return repoLibrary.read({ ...options, token: await repoTokenFor(options) });
+});
+ipcMain.handle('repo-library-publish', async (event, options) => {
+  assertEditorSender(event);
+  return repoLibrary.publish({ ...options, token: await repoTokenFor({ ...options, useToken: true }) });
 });
 ipcMain.handle('name-library-read', () => config.get('nameLibrary'));
 ipcMain.handle('name-library-write', (_, value) => {

@@ -245,6 +245,7 @@
       </div>
       <label>文件服务地址<input id="cloudFilesServer" type="url" autocomplete="url" /></label>
       <p class="cloud-library-note">网页版通常自动使用当前网站；桌面版请输入团队网站地址并加上 /ofmp，例如 https://maps.example.com/ofmp。</p>
+      <p class="cloud-library-note">本入口需要团队自行部署协作服务，没有服务器时请改用「仓库地图」：公开仓做团队共享，私有仓做个人存档。</p>
       <p class="cloud-library-note">账号和地图保存在团队部署的文件服务中。团队共享地图的成员都可编辑；个人私有地图只有创建者能查看和修改。保存时会检查版本，避免覆盖其他成员已保存的新版本。</p>
       <p id="cloudFilesStatus" role="status"></p>
       <section id="cloudFilesAuth">
@@ -291,6 +292,25 @@
       <label>分支<input id="repoLibraryBranch" type="text" autocomplete="off" placeholder="main" value="main" /></label>
       <label>目录<input id="repoLibraryDir" type="text" autocomplete="off" placeholder="shared-maps" value="shared-maps" /></label>
       <p class="cloud-library-note">index.json 示例：<code>{"version": 1, "maps": [{"name": "示例城市", "path": "sample-city.ofmp"}]}</code></p>
+      <label class="cloud-library-check"><input id="repoLibraryPrivate" type="checkbox" /> 私有仓库（用访问令牌读取，可作为个人云端存档）</label>
+      <details id="repoLibraryTokenSection">
+        <summary>访问令牌</summary>
+        <p class="cloud-library-note">在 Gitee → 个人设置 → 私人令牌 生成，勾选 <code>projects</code> 权限。令牌只保存在本机，用系统凭证加密，不会写入地图或仓库。</p>
+        <label>令牌<input id="repoLibraryToken" type="password" autocomplete="off" placeholder="粘贴令牌后点保存" /></label>
+        <div class="cloud-member-row">
+          <button id="repoLibraryTokenSave" type="button">保存令牌</button>
+          <button id="repoLibraryTokenClear" type="button">清除令牌</button>
+          <span id="repoLibraryTokenStatus" role="status"></span>
+        </div>
+      </details>
+      <details id="repoLibraryUploadSection">
+        <summary>上传当前地图到这个仓库</summary>
+        <p class="cloud-library-note">会把当前地图写进上面的目录，并自动在 index.json 里登记一条，队友刷新列表即可看到。需要先保存令牌。</p>
+        <label>文件名<input id="repoLibraryUploadPath" type="text" autocomplete="off" placeholder="my-city.ofmp（字母、数字、点、下划线、连字符）" /></label>
+        <label>显示名称<input id="repoLibraryUploadName" type="text" autocomplete="off" placeholder="留空则使用地图名称" /></label>
+        <button id="repoLibraryUpload" class="primary" type="button">上传并登记</button>
+        <p id="repoLibraryUploadStatus" role="status"></p>
+      </details>
       <p id="repoLibraryStatus" role="status"></p>
       <div class="cloud-files-heading"><h3>共享地图</h3><button id="repoLibraryRefresh" type="button">刷新列表</button></div>
       <div id="repoLibraryList" class="cloud-files-list"></div>

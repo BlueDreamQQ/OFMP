@@ -429,6 +429,7 @@ const repoLibrary = installRepoLibrary({
     return true;
   },
   isBusy: () => collaborationProvider.getState().status !== 'offline',
+  getProject: () => JSON.parse(JSON.stringify(roadMetricsForSave(project))),
 });
 if (repoLibrary) $('repoLibraryOpen').onclick = () => repoLibrary.open();
 window.ofmpCollaboration = Object.freeze({
