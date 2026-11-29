@@ -1,0 +1,35 @@
+﻿OFMP 1.0 快速开始
+==================
+
+一、安装
+  1. 把 OFMP-1.0-win32-x64.zip 解压到固定目录，例如 C:\OFMP
+     （不要直接在压缩包里双击运行，也不要只复制 OFMP.exe）
+  2. 双击 OFMP.exe
+  3. 若提示"不受信任"，选"更多信息 → 仍要运行"；
+     若被杀毒软件静默拦截，把该文件夹加入信任区
+
+二、打开共享地图（不需要服务器、不需要登录）
+  1. 顶部工具条点「仓库地图」
+  2. 点「刷新列表」
+  3. 找到要的地图，点「打开」
+
+三、把地图分享给团队
+  1. OFMP 里 Ctrl+S 保存成 .ofmp 文件
+  2. 打开 https://gitee.com/BlueDreamQQ/ofmp-map
+     进入 shared-maps/，上传你的 .ofmp
+  3. 编辑同目录的 index.json，在 maps 数组里加一条：
+     { "name": "地图名", "path": "你的文件名.ofmp", "author": "你的名字", "updated": "2026-11-29" }
+     注意 path 必须和文件名完全一致，条目之间用英文逗号
+  4. 提交（Commit），队友点一次「刷新列表」即可看到
+
+四、注意
+  - 单张地图不超过 24 MB
+  - 仓库是公开的，任何人都能下载，不要放敏感内容
+  - 软件只从仓库拉取，不会自动上传
+
+五、出问题时
+  - 完整说明：同目录 README.md
+  - 启动异常：双击 diagnose.cmd，把 ofmp-diagnose.txt 发给维护者
+  - 命令行排查：在文件夹里 Shift+右键 →「在此处打开 PowerShell 窗口」→ .\OFMP.exe --enable-logging
+
+维护者：BlueDreamQQ

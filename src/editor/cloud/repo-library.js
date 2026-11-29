@@ -9,7 +9,25 @@
  */
 
 const SETTINGS_KEY = 'ofmp.repo.settings';
+const CACHE_KEY = 'ofmp.repo.cache';
 const DEFAULTS = { repo: 'BlueDreamQQ/ofmp-map', branch: 'main', dir: 'shared-maps' };
+
+function readCache() {
+  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch { return null; }
+}
+
+function writeCache(value) {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(value)); } catch { /* Storage is optional. */ }
+}
+
+function ageLabel(timestamp) {
+  const minutes = Math.max(0, Math.round((Date.now() - Number(timestamp || 0)) / 60000));
+  if (minutes < 1) return '刚刚';
+  if (minutes < 60) return `${minutes} 分钟前`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  return `${Math.round(hours / 24)} 天前`;
+}
 
 export function installRepoLibrary({ onOpen, isBusy = () => false } = {}) {
   const dialog = document.getElementById('repoLibraryDialog');
@@ -105,16 +123,26 @@ export function installRepoLibrary({ onOpen, isBusy = () => false } = {}) {
       return;
     }
     persist();
-    if (!settings().repo) { setStatus('请先填写仓库，例如 BlueDreamQQ/ofmp-maps'); return; }
+    if (!settings().repo) { setStatus('请先填写仓库，例如 BlueDreamQQ/ofmp-map'); return; }
     refreshButton.disabled = true;
     setStatus('正在读取 index.json…');
     try {
       const result = await desktop.repoList(settings());
       renderMaps(result.maps);
       setStatus(`共 ${result.maps.length} 张共享地图`);
+      writeCache({ ...settings(), maps: result.maps, time: Date.now() });
     } catch (error) {
-      clearList();
-      setStatus(`读取失败：${error?.message || error}`);
+      // Offline or a transient failure: keep the last successful list usable.
+      const cached = readCache();
+      const sameTarget = cached && cached.repo === settings().repo &&
+        cached.branch === settings().branch && cached.dir === settings().dir;
+      if (sameTarget && Array.isArray(cached.maps) && cached.maps.length) {
+        renderMaps(cached.maps);
+        setStatus(`读取失败：${error?.message || error}（显示 ${ageLabel(cached.time)} 的缓存列表）`);
+      } else {
+        clearList();
+        setStatus(`读取失败：${error?.message || error}`);
+      }
     } finally {
       refreshButton.disabled = false;
     }

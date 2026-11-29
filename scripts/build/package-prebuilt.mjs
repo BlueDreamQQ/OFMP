@@ -178,6 +178,25 @@ if (platform === 'win32') {
   await fs.writeFile(appExe, Buffer.from(exe.generate()));
 }
 
+// 8. Trim Chromium locales the app never offers (it only ships Chinese and
+//    English) and drop the team-facing extras next to the executable.
+const keepLocales = new Set(['zh-CN.pak', 'zh-TW.pak', 'en-US.pak', 'en-GB.pak']);
+const localesDir = path.join(appOutput, 'locales');
+for (const file of await fs.readdir(localesDir).catch(() => [])) {
+  if (!keepLocales.has(file)) await fs.rm(path.join(localesDir, file), { force: true });
+}
+for (const [source, target] of [
+  ['docs/TEAM-GUIDE.md', 'README.md'],
+  ['docs/QUICK-START.txt', 'README.txt'],
+  ['scripts/build/diagnose.cmd', 'diagnose.cmd'],
+  ['scripts/build/diagnose.ps1', 'diagnose.ps1'],
+]) {
+  await fs.copyFile(path.join(root, source), path.join(appOutput, target)).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    console.warn('missing optional file:', source);
+  });
+}
+
 const size = (await fs.stat(appExe)).size;
 console.log(`Build completed: ${appExe} (${(size / 1048576).toFixed(1)} MB)`);
 console.log('Electron version:', electronVersion);

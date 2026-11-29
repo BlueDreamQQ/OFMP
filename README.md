@@ -26,7 +26,7 @@ npm test
 
 运行依赖外部样例的测试或样式审查前，将维护者保存的素材放回仓库根目录的 `test-fixtures/`。该目录包含地形样例和样式审查源文件，由维护者单独保管。
 
-参见[使用教程](docs/USER-GUIDE.md)、[逐项工具手册](docs/MAP-TOOLS.md)、[工程绘制与求解](docs/ENGINEERING-TOOL.md)、[多人协作架构草案](docs/COLLABORATION-ARCHITECTURE.md)和[建筑生成器](src/building/README.md)。项目源代码按 [MIT 协议](LICENSE)发布，第三方库、样式、符号和数据遵循各自的许可。
+参见[团队使用手册](docs/TEAM-GUIDE.md)、[使用教程](docs/USER-GUIDE.md)、[逐项工具手册](docs/MAP-TOOLS.md)、[工程绘制与求解](docs/ENGINEERING-TOOL.md)、[多人协作架构草案](docs/COLLABORATION-ARCHITECTURE.md)和[建筑生成器](src/building/README.md)。项目源代码按 [MIT 协议](LICENSE)发布，第三方库、样式、符号和数据遵循各自的许可。
 
 ## English
 OFMP is an offline fictional-map editor with planar and planet views, railway and engineering tools, layer styles, building generation, and facility scattering. The desktop app uses Electron and the Android app uses a local WebView.
@@ -52,4 +52,4 @@ Runtime resources live in `src/`, `assets/`, `electron/`, and `android/`. Buildi
 
 Before running fixture-dependent tests or style audits, restore the separately maintained terrain samples and style reference files into `test-fixtures/` at the repository root.
 
-See the [User Guide](docs/USER-GUIDE.md), [Map Tool Reference](docs/MAP-TOOLS.md), [Engineering and Geometry](docs/ENGINEERING-TOOL.md), [Collaboration Architecture Draft](docs/COLLABORATION-ARCHITECTURE.md) and [Building Generator](src/building/README.md). The source code is released under the [MIT License](LICENSE). Third-party libraries, map styles, symbols and datasets follow their respective licenses.
+See the [Team Guide](docs/TEAM-GUIDE.md), [User Guide](docs/USER-GUIDE.md), [Map Tool Reference](docs/MAP-TOOLS.md), [Engineering and Geometry](docs/ENGINEERING-TOOL.md), [Collaboration Architecture Draft](docs/COLLABORATION-ARCHITECTURE.md) and [Building Generator](src/building/README.md). The source code is released under the [MIT License](LICENSE). Third-party libraries, map styles, symbols and datasets follow their respective licenses.
