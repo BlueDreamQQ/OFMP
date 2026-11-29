@@ -1,7 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createMemberLibrary } from './member-library.mjs';
 import {
@@ -16,6 +16,7 @@ const MAX_TRANSACTION_IDS = 2048;
 const ROOM_ID = /^[a-f0-9]{24}$/;
 const SAFE_CODE = /^[a-f0-9]{32}$/;
 const WEB_PREFIX = '/ofmp';
+const ADMIN_PAGE_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'admin.html');
 const WEB_CONTENT_TYPES = {
   '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.ico': 'image/x-icon',
   '.jpeg': 'image/jpeg', '.jpg': 'image/jpeg', '.js': 'text/javascript; charset=utf-8',
@@ -179,6 +180,20 @@ export function createCollaborationServer({
 
     if (req.method === 'GET' && url.pathname === '/api/health')
       return json(res, 200, { status: 'ok', protocol: 1 });
+    if (url.pathname === '/admin') {
+      res.writeHead(308, { Location: (inWebPrefix ? WEB_PREFIX : '') + '/admin/' });
+      return res.end();
+    }
+    if (url.pathname === '/admin/' || url.pathname === '/admin/index.html') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: '方法不允许' });
+      const page = await fs.readFile(ADMIN_PAGE_PATH);
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      return res.end(req.method === 'HEAD' ? undefined : page);
+    }
     if (await memberLibrary.handle(req, res, url)) return;
     if (inWebPrefix) return serveWeb(req, res, url);
 

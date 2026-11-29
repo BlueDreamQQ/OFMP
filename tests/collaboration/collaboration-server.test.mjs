@@ -343,9 +343,20 @@ test('new accounts stay pending until an administrator approves them', async t =
   const approve = await fetch(`${base}/api/admin/members/carol_1`, {
     method: 'POST',
     headers: { 'X-Admin-Token': adminToken, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status: 'approved' }),
+    body: JSON.stringify({ status: 'approved', reviewer: 'BlueDream' }),
   });
   assert.equal(approve.status, 200);
+  const approved = await approve.json();
+  assert.equal(approved.member.reviewedBy, 'BlueDream');
+
+  const rosterAfter = await (await fetch(`${base}/api/admin/members`, { headers: { 'X-Admin-Token': adminToken } })).json();
+  assert.equal(rosterAfter.members[0].reviewedBy, 'BlueDream');
+  const audit = await (await fetch(`${base}/api/admin/audit`, { headers: { 'X-Admin-Token': adminToken } })).json();
+  assert.equal(audit.entries.length, 1);
+  assert.deepEqual(
+    { reviewer: audit.entries[0].reviewer, username: audit.entries[0].username, from: audit.entries[0].from, to: audit.entries[0].to },
+    { reviewer: 'BlueDream', username: 'carol_1', from: 'pending', to: 'approved' },
+  );
 
   const login = await call(base, '/api/auth/login', {
     method: 'POST', origin, body: { username: 'carol_1', password },
@@ -373,4 +384,32 @@ test('new accounts stay pending until an administrator approves them', async t =
   });
   const revoked = await call(base, '/api/files', { origin, cookie });
   assert.ok([401, 403].includes(revoked.response.status), 'session must stop working after rejection');
+});
+
+test('serves the admin review page with and without the site path prefix', async t => {
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), 'ofmp-admin-page-'));
+  const service = createCollaborationServer({ dataDir, adminToken: 'review-token', allowedOrigins: ['http://localhost:4173'] });
+  const address = await service.listen({ host: '127.0.0.1', port: 0 });
+  const base = `http://127.0.0.1:${address.port}`;
+  t.after(async () => {
+    await service.close();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  const redirect = await fetch(`${base}/admin`, { redirect: 'manual' });
+  assert.equal(redirect.status, 308);
+  assert.equal(redirect.headers.get('location'), '/admin/');
+
+  for (const route of ['/admin/', '/ofmp/admin/']) {
+    const page = await fetch(base + route);
+    assert.equal(page.status, 200, route);
+    assert.match(page.headers.get('content-type'), /text\/html/);
+    assert.match(await page.text(), /OFMP 成员审核/);
+  }
+
+  const prefixedRedirect = await fetch(`${base}/ofmp/admin`, { redirect: 'manual' });
+  assert.equal(prefixedRedirect.headers.get('location'), '/ofmp/admin/');
+
+  const unauthorized = await fetch(`${base}/api/admin/audit`);
+  assert.equal(unauthorized.status, 403);
 });

@@ -234,16 +234,25 @@ OFMP_COLLAB_ALLOWED_ORIGINS=https://你的站点来源
 
 **成员这边**：在「云端地图」里用邀请码注册 → 提示「注册已提交，等待管理员审核」→ 等通知。
 
-**管理员这边**（在部署服务器上执行）：
+**管理员这边：用网页管理端（推荐）**
+
+浏览器打开 `https://你的域名/ofmp/admin/`（本机调试用 `http://127.0.0.1:8787/admin/`）：
+
+1. 粘贴 `OFMP_ADMIN_TOKEN`（只存在当前标签页，关掉即失效）。
+2. 填一个「你的名字」——多人共同审核时，日志里能分清是谁处理的。
+3. 默认只看「待审核」，看到人点 **通过** / **驳回**；已通过的可以「退回待审核」。
+
+页面顶部有统计（待审核 / 已通过 / 已驳回 / 云端地图数量），下方「最近操作」记录每次变更：谁、什么时候、把谁从什么状态改成了什么。
+
+> 多个审核人共用同一个管理令牌即可，**不用给每个人单独开账号**；靠「你的名字」区分操作人。要收回某个人的权限，换掉 `OFMP_ADMIN_TOKEN` 并重新部署即可。
+
+**或者用命令行**（适合批处理、脚本化）：
 
 ```bash
-# 查看队列，待审核的排在最前
-node server/admin.mjs list
-
-# 批准 / 驳回 / 退回待审核
-node server/admin.mjs approve alice
-node server/admin.mjs reject alice
-node server/admin.mjs pending alice
+node server/admin.mjs list            # 查看队列
+node server/admin.mjs approve alice   # 批准
+node server/admin.mjs reject alice    # 驳回
+node server/admin.mjs pending alice   # 退回待审核
 ```
 
 要求环境里 `OFMP_ADMIN_TOKEN` 与服务端一致；`OFMP_SERVER_URL` 可覆盖默认的 `http://127.0.0.1:8787`。

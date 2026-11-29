@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
+<title>OFMP 成员审核</title>
+<style>
+  :root { color-scheme: dark; --bg:#14161a; --panel:#1c1f26; --line:#2a2f3a; --text:#e6e9ef; --dim:#9aa4b2;
+          --ok:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#4493f8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.55 "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header h1 { font-size:15px; margin:0; font-weight:600; }
+  header .spacer { flex:1; }
+  .badge { padding:2px 8px; border-radius:999px; font-size:12px; border:1px solid var(--line); color:var(--dim); }
+  main { max-width:1000px; margin:0 auto; padding:20px; display:grid; gap:16px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  section h2 { font-size:13px; margin:0 0 12px; color:var(--dim); font-weight:600; letter-spacing:.02em; }
+  label { display:block; font-size:12px; color:var(--dim); margin-bottom:10px; }
+  input, select, button { font:inherit; color:var(--text); background:#11141a; border:1px solid var(--line); border-radius:7px; padding:7px 10px; }
+  input:focus, select:focus, button:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  button { cursor:pointer; background:#222834; }
+  button:hover { border-color:#3b4351; }
+  button.primary { background:#1f6feb; border-color:#1f6feb; }
+  button.danger { background:#3a1d1f; border-color:#5c2a2e; color:#ffb4ae; }
+  button.ghost { background:transparent; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+  .row > label { flex:1 1 220px; margin-bottom:0; }
+  .row > button { flex:0 0 auto; }
+  .stats { display:flex; gap:18px; flex-wrap:wrap; }
+  .stat { display:flex; align-items:baseline; gap:6px; }
+  .stat b { font-size:20px; }
+  .stat span { color:var(--dim); font-size:12px; }
+  ul { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+  li.member { display:flex; gap:12px; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#171a21; }
+  li.member .who { min-width:0; flex:1; }
+  li.member .name { font-weight:600; }
+  li.member .meta { color:var(--dim); font-size:12px; margin-top:2px; }
+  .status { font-size:12px; padding:2px 8px; border-radius:999px; white-space:nowrap; }
+  .status.pending { background:#3d2f12; color:#e3b341; }
+  .status.approved { background:#12301c; color:#56d364; }
+  .status.rejected { background:#3a1d1f; color:#ff9b95; }
+  .actions { display:flex; gap:6px; flex-wrap:wrap; }
+  .actions button { padding:5px 10px; font-size:12px; }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); padding:9px 16px; border-radius:8px;
+           background:#222834; border:1px solid var(--line); opacity:0; transition:opacity .2s; pointer-events:none; }
+  #toast.show { opacity:1; }
+  #toast.error { border-color:#5c2a2e; color:#ffb4ae; }
+  .muted { color:var(--dim); font-size:12px; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:500; }
+  code { background:#11141a; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>OFMP 成员审核</h1>
+  <span class="badge" id="modeBadge">未连接</span>
+  <span class="spacer"></span>
+  <button id="refresh" class="ghost" type="button">刷新</button>
+  <button id="signOut" class="ghost" type="button" hidden>退出</button>
+</header>
+
+<main>
+  <section id="gate">
+    <h2>管理员登录</h2>
+    <label>管理令牌（服务器上的 OFMP_ADMIN_TOKEN）
+      <input id="token" type="password" autocomplete="off" placeholder="粘贴管理令牌" />
+    </label>
+    <label>你的名字（记录在审核日志里，方便多人共同审核时区分）
+      <input id="reviewer" type="text" maxlength="40" placeholder="例如：BlueDream" />
+    </label>
+    <div class="row">
+      <button id="signIn" class="primary" type="button">进入</button>
+      <span class="muted">令牌只保存在本标签页，关闭即失效。</span>
+    </div>
+  </section>
+
+  <section id="panel" hidden>
+    <div class="stats">
+      <div class="stat"><b id="countPending">0</b><span>待审核</span></div>
+      <div class="stat"><b id="countApproved">0</b><span>已通过</span></div>
+      <div class="stat"><b id="countRejected">0</b><span>已驳回</span></div>
+      <div class="stat"><b id="countFiles">0</b><span>云端地图</span></div>
+    </div>
+  </section>
+
+  <section id="membersSection" hidden>
+    <h2>成员</h2>
+    <div class="row" style="margin-bottom:12px">
+      <label>筛选
+        <select id="filter">
+          <option value="pending">只看待审核</option>
+          <option value="all">全部</option>
+          <option value="approved">已通过</option>
+          <option value="rejected">已驳回</option>
+        </select>
+      </label>
+      <label>搜索用户名
+        <input id="search" type="search" autocomplete="off" placeholder="输入名字的一部分" />
+      </label>
+    </div>
+    <ul id="members"></ul>
+    <p id="empty" class="muted" hidden>没有符合条件的成员。</p>
+  </section>
+
+  <section id="auditSection" hidden>
+    <h2>最近操作</h2>
+    <table>
+      <thead><tr><th>时间</th><th>审核人</th><th>成员</th><th>变更</th></tr></thead>
+      <tbody id="audit"></tbody>
+    </table>
+    <p id="auditEmpty" class="muted" hidden>还没有审核记录。</p>
+  </section>
+</main>
+
+<div id="toast" role="status"></div>
+
+<script>
+(() => {
+  const STORE_TOKEN = 'ofmp.admin.token';
+  const STORE_REVIEWER = 'ofmp.admin.reviewer';
+  const $ = id => document.getElementById(id);
+  // Works both at /admin/ and behind a path prefix such as /ofmp/admin/.
+  const prefix = location.pathname.replace(/\/admin\/(index\.html)?$/, '').replace(/\/admin$/, '');
+  const api = route => prefix + '/api/admin' + route;
+
+  let token = sessionStorage.getItem(STORE_TOKEN) || '';
+  let members = [];
+  let timer = null;
+
+  const toast = (message, isError = false) => {
+    const el = $('toast');
+    el.textContent = message;
+    el.className = 'show' + (isError ? ' error' : '');
+    clearTimeout(toast.handle);
+    toast.handle = setTimeout(() => { el.className = ''; }, 3200);
+  };
+
+  async function call(route, options = {}) {
+    const response = await fetch(api(route), {
+      method: options.method || 'GET',
+      headers: {
+        'X-Admin-Token': token,
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) throw Object.assign(new Error(payload?.error || ('HTTP ' + response.status)), { status: response.status });
+    return payload;
+  }
+
+  const when = value => {
+    if (!value) return '';
+    const date = new Date(value);
+    return date.toLocaleString('zh-CN', { hour12: false });
+  };
+
+  function renderStats(list) {
+    const by = status => list.filter(member => member.status === status).length;
+    $('countPending').textContent = by('pending');
+    $('countApproved').textContent = by('approved');
+    $('countRejected').textContent = by('rejected');
+    $('countFiles').textContent = list.reduce((total, member) => total + (member.files || 0), 0);
+  }
+
+  function memberRow(member) {
+    const li = document.createElement('li');
+    li.className = 'member';
+
+    const who = document.createElement('div');
+    who.className = 'who';
+    const name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = member.username;
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const bits = ['加入 ' + when(member.joinedAt), (member.files || 0) + ' 张云端地图'];
+    if (member.reviewedBy) bits.push('由 ' + member.reviewedBy + ' 于 ' + when(member.reviewedAt) + ' 处理');
+    meta.textContent = bits.join(' · ');
+    who.append(name, meta);
+
+    const status = document.createElement('span');
+    status.className = 'status ' + member.status;
+    status.textContent = { pending: '待审核', approved: '已通过', rejected: '已驳回' }[member.status] || member.status;
+
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const add = (label, next, className) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      if (className) button.className = className;
+      button.disabled = member.status === next;
+      button.onclick = () => setStatus(member.username, next, button);
+      actions.append(button);
+    };
+    add('通过', 'approved', 'primary');
+    add('驳回', 'rejected', 'danger');
+    if (member.status !== 'pending') add('退回待审核', 'pending', 'ghost');
+
+    li.append(who, status, actions);
+    return li;
+  }
+
+  function renderMembers() {
+    const filter = $('filter').value;
+    const search = $('search').value.trim().toLowerCase();
+    const visible = members.filter(member =>
+      (filter === 'all' || member.status === filter) &&
+      (!search || member.username.includes(search)));
+    const list = $('members');
+    list.replaceChildren(...visible.map(memberRow));
+    $('empty').hidden = visible.length > 0;
+  }
+
+  async function loadAudit() {
+    try {
+      const { entries } = await call('/audit?limit=40');
+      const body = $('audit');
+      const rows = entries.map(entry => {
+        const tr = document.createElement('tr');
+        const cells = [when(entry.time), entry.reviewer || '', entry.username || '',
+          (entry.from || '?') + ' → ' + (entry.to || '?')];
+        for (const text of cells) {
+          const td = document.createElement('td');
+          td.textContent = text;
+          tr.append(td);
+        }
+        return tr;
+      });
+      body.replaceChildren(...rows);
+      $('auditEmpty').hidden = rows.length > 0;
+    } catch (error) {
+      if (error.status === 403) signOut();
+    }
+  }
+
+  async function load() {
+    try {
+      const data = await call('/members');
+      members = data.members || [];
+      renderStats(members);
+      renderMembers();
+      $('modeBadge').textContent = data.approvalRequired ? '审核模式' : '免审核模式';
+      $('modeBadge').style.color = data.approvalRequired ? '#e3b341' : '#56d364';
+      if (!data.approvalRequired) $('modeBadge').textContent = '免审核模式（新账号直接生效）';
+      await loadAudit();
+    } catch (error) {
+      if (error.status === 403) { signOut(); toast('令牌无效，请重新输入', true); return; }
+      toast(error.message, true);
+    }
+  }
+
+  async function setStatus(username, status, button) {
+    button.disabled = true;
+    try {
+      await call('/members/' + encodeURIComponent(username), {
+        method: 'POST',
+        body: { status, reviewer: $('reviewer').value.trim() || 'admin' },
+      });
+      toast(username + ' → ' + ({ approved: '已通过', rejected: '已驳回', pending: '待审核' }[status] || status));
+      await load();
+    } catch (error) {
+      button.disabled = false;
+      toast(error.message, true);
+    }
+  }
+
+  function signIn() {
+    token = $('token').value.trim();
+    if (!token) { toast('请填写管理令牌', true); return; }
+    sessionStorage.setItem(STORE_TOKEN, token);
+    localStorage.setItem(STORE_REVIEWER, $('reviewer').value.trim());
+    $('token').value = '';
+    enter();
+  }
+
+  function signOut() {
+    sessionStorage.removeItem(STORE_TOKEN);
+    token = '';
+    clearInterval(timer);
+    $('gate').hidden = false;
+    $('panel').hidden = true;
+    $('membersSection').hidden = true;
+    $('auditSection').hidden = true;
+    $('signOut').hidden = true;
+    $('modeBadge').textContent = '未连接';
+  }
+
+  async function enter() {
+    $('gate').hidden = true;
+    $('panel').hidden = false;
+    $('membersSection').hidden = false;
+    $('auditSection').hidden = false;
+    $('signOut').hidden = false;
+    await load();
+    clearInterval(timer);
+    timer = setInterval(load, 20000);
+  }
+
+  $('reviewer').value = localStorage.getItem(STORE_REVIEWER) || '';
+  $('signIn').onclick = signIn;
+  $('signOut').onclick = signOut;
+  $('refresh').onclick = load;
+  $('filter').onchange = renderMembers;
+  $('search').oninput = renderMembers;
+  $('token').addEventListener('keydown', event => { if (event.key === 'Enter') signIn(); });
+
+  if (token) enter();
+})();
+</script>
+</body>
+</html>

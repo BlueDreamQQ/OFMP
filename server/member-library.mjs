@@ -62,6 +62,7 @@ export function createMemberLibrary({ dataDir, inviteCode = process.env.OFMP_MEM
   // With an admin token configured, new accounts stay pending until approved.
   const requireApproval = Boolean(adminToken);
   const usersPath = path.join(dataDir, 'members.json');
+  const auditPath = path.join(dataDir, 'admin-audit.jsonl');
   const filesPath = path.join(dataDir, 'files');
   const cookieName = secureCookies ? '__Host-ofmp_session' : 'ofmp_session';
   const cookieFlags = `Path=/; HttpOnly; SameSite=${secureCookies ? 'None' : 'Lax'}` +
@@ -134,6 +135,19 @@ export function createMemberLibrary({ dataDir, inviteCode = process.env.OFMP_MEM
     return null;
   };
   const saveUsers = () => atomicWrite(usersPath, JSON.stringify([...users.values()]));
+  // Reviewers come and go; keep an append-only trail of who changed what.
+  const appendAudit = entry => fs.appendFile(auditPath, JSON.stringify(entry) + '\n', { mode: 0o600 })
+    .catch(() => {});
+  const readAudit = async limit => {
+    try {
+      const lines = (await fs.readFile(auditPath, 'utf8')).trim().split('\n').filter(Boolean).slice(-limit);
+      return lines.map(line => { try { return JSON.parse(line); } catch { return null; } })
+        .filter(Boolean).reverse();
+    } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
+  };
   const fileFor = id => path.join(filesPath, `${id}.json`);
   const serializeProject = project => {
     let serialized;
@@ -189,33 +203,45 @@ export function createMemberLibrary({ dataDir, inviteCode = process.env.OFMP_MEM
     if (!ready) throw fail(503, '成员文件库尚未就绪');
     if (url.pathname.startsWith('/api/admin/')) {
       if (!adminToken) return json(res, 404, { error: '管理接口未启用' });
+      if (!attemptAllowed(req, 'admin', 120, 60_000))
+        return json(res, 429, { error: '管理请求过于频繁，请稍后再试' });
       const supplied = req.headers['x-admin-token'] || url.searchParams.get('admin_token') || '';
       if (!sameSecret(supplied, adminToken)) return json(res, 403, { error: '管理令牌无效' });
       if (req.method === 'GET' && url.pathname === '/api/admin/members') {
         const members = [...users.values()]
           .map(user => ({
             username: user.username, status: user.status || 'approved',
-            joinedAt: user.joinedAt, files: [...files.values()].filter(file => file.ownerId === user.id).length,
+            joinedAt: user.joinedAt, reviewedBy: user.reviewedBy || '', reviewedAt: user.reviewedAt || 0,
+            files: [...files.values()].filter(file => file.ownerId === user.id).length,
           }))
           .sort((left, right) => (left.status === 'pending' ? -1 : 0) - (right.status === 'pending' ? -1 : 0) ||
             (left.joinedAt || 0) - (right.joinedAt || 0));
         return json(res, 200, { members, approvalRequired: requireApproval });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/admin/audit') {
+        const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 50, 1), 200);
+        return json(res, 200, { entries: await readAudit(limit) });
       }
       const memberMatch = /^\/api\/admin\/members\/([A-Za-z0-9_]{3,32})$/.exec(url.pathname);
       if (memberMatch && req.method === 'POST') {
         const body = await readJson(req, 4096);
         const status = body?.status;
         if (!['approved', 'pending', 'rejected'].includes(status)) throw fail(400, '成员状态无效');
+        const reviewer = cleanText(body?.reviewer, 40) || 'admin';
         return lock('members', async () => {
           const user = users.get(usernameIndex.get(memberMatch[1].toLowerCase()));
           if (!user) return json(res, 404, { error: '成员不存在' });
+          const previous = user.status || 'approved';
           user.status = status;
+          user.reviewedBy = reviewer;
+          user.reviewedAt = clock();
           await saveUsers();
+          await appendAudit({ time: clock(), reviewer, username: user.username, from: previous, to: status });
           if (status !== 'approved') {
             for (const [key, session] of sessions)
               if (session.userId === user.id) sessions.delete(key);
           }
-          return json(res, 200, { member: { username: user.username, status } });
+          return json(res, 200, { member: { username: user.username, status, reviewedBy: reviewer } });
         });
       }
       return json(res, 404, { error: '管理接口不存在' });
