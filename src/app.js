@@ -61,6 +61,7 @@ import { smartRoadNodeSnap } from './smart-roads/geometry/node-snap.js';
 import { drawingRoadProfile, drawingSmartRoadEnabled } from './smart-roads/model/profile.js';
 import { installLayerReorder } from './editor/ui/layer-reorder.js';
 import { welcome, newMapDialog, planetDialog } from './planet/setup.js';
+import { installHomePage } from './editor/ui/home-page.js';
 import { createPlanet } from './planet/project.js';
 import { earthLike, geographicCoordinate, isPlanet, planetExtent, projectCoordinate, MAX_LATITUDE } from './planet/coordinates.js';
 import { mercatorExportRegion } from './planet/edit-window.js';
@@ -9676,10 +9677,26 @@ startScreen = mobile ? installAndroidHome({
   importProject: () => $('open').onclick(),
   open: data => openDesktopProject({ data }),
   exportFile: saveFile,
-}) : welcome({
-  load: (project) => openDesktopProject({ project }),
+}) : installHomePage({
+  load: project => openDesktopProject({ project }),
   open: () => $('open').click(),
+  openPath: async path => {
+    try {
+      const result = await window.desktop.openProject(path);
+      if (result) await openDesktopProject(result);
+    } catch (error) {
+      startScreen?.show('打开失败：' + error.message);
+      notify('打开失败：' + error.message);
+    }
+  },
+  loadRecovered: data => openDesktopProject({ data }),
 });
+if (!mobile && startScreen?.handlers) {
+  startScreen.handlers['home-new-map'] = () => newMapDialog(project => openDesktopProject({ project }));
+  startScreen.handlers['home-new-planet'] = () => planetDialog(null, values => openDesktopProject({ project: createPlanet(values) }));
+  startScreen.handlers['home-open'] = () => $('open').click();
+  startScreen.handlers['home-account'] = () => $('cloudFilesOpen').click();
+}
 async function openAndroidNewProject(data) {
   try {
     await loadProject(data);
