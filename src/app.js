@@ -6137,7 +6137,7 @@ $('open').onclick = async () => {
 window.desktop?.onProjectReading?.(() => {
   if (!startScreen?.active()) return;
   startScreen.loading('正在读取地图…');
-  void preloadStartupNames();
+  scheduleNamePreload();
 });
 async function openDesktopProject(result){
   if(dirty&&!confirm(t('打开其他项目？当前更改将保留在自动恢复文件中，请先保存需要保留的内容。')))return false;
@@ -6166,7 +6166,7 @@ async function openDesktopProject(result){
   };
   if (startScreen?.active()) {
     startScreen.loading('正在读取地图…');
-    void preloadStartupNames();
+    scheduleNamePreload();
     await welcomeFrame();
     await open();
   } else await runProgress('打开项目', open);
@@ -7499,11 +7499,26 @@ let startupNames;
 function preloadStartupNames() {
   return startupNames ??= nameGeneratorUI.preload().then(() => null, error => error);
 }
+let namePreloadScheduled = false;
+/**
+ * The local name corpus is ~9 MB of generated data. It used to be awaited before
+ * the first frame, which delayed the editor appearing on every launch. Load it
+ * once the editor is on screen instead; the generator shows its own loading
+ * state if someone opens it before the warm-up finishes.
+ */
+function scheduleNamePreload() {
+  if (namePreloadScheduled) return;
+  namePreloadScheduled = true;
+  const start = () => void preloadStartupNames().then(error => {
+    if (error) notify(`地名词库加载失败：${error.message}`);
+  });
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(start, { timeout: 3000 });
+  else setTimeout(start, 1200);
+}
 async function showLoadedEditor() {
   if (!startScreen?.active()) return;
-  startScreen.loading('正在加载本地地名词库…');
-  const nameError = await preloadStartupNames();
   startScreen.loading('正在绘制地图…');
+  scheduleNamePreload();
   await welcomeFrame();
   viewportPixelWidth = map.clientWidth;
   if (isPlanet(project) || planetUI?.isEditing()) {
@@ -7516,7 +7531,7 @@ async function showLoadedEditor() {
   await planetUI?.waitForInitialPaint();
   await welcomeFrame();
   await startScreen.close();
-  return nameError;
+  return null;
 }
 async function loadProject(data, { keepPlanetEdit = false, deferWelcome = false, filePath = '' } = {}) {
   projectLoadCount++;
@@ -7526,7 +7541,7 @@ async function loadProject(data, { keepPlanetEdit = false, deferWelcome = false,
   }
   if (startScreen?.active()) {
     startScreen.loading('正在整理地图数据…');
-    void preloadStartupNames();
+    scheduleNamePreload();
     await welcomeFrame();
   }
   let damaged = 0, repaired = 0;
@@ -9717,7 +9732,7 @@ if (mobile) {
   void startScreen.show().finally(() => {
     requestAnimationFrame(() => { void window.desktop?.startupReady?.(); });
   });
-  void preloadStartupNames();
+  scheduleNamePreload();
   if (projectRepository.supportsDesktopRecovery) void projectRepository.recover().then(async saved => {
     if (saved && startScreen.active()) {
       await startScreen.recover(saved);
@@ -9726,7 +9741,7 @@ if (mobile) {
   }).catch(error => notify('读取上次项目失败：' + error.message));
 } else if (projectRepository.supportsDesktopRecovery) {
   startScreen.loading('正在读取地图…');
-  void preloadStartupNames();
+  scheduleNamePreload();
   Promise.all([projectRepository.recover(), window.desktop.startupState?.(), window.desktop.planetEditState?.()])
     .then(async ([saved, startup, planetEdit]) => {
       if(await openPendingDesktopProjects()||externalOpenRequested)return;

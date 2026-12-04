@@ -121,7 +121,19 @@ export function createNameLibraryPanel({ notify, saveFile, getCount }) {
       );
     unsubscribe = nameLibrary.subscribe(refreshList);
     report(nameLibrary.ready.then(refreshList));
-    report(refreshGenerated());
+    // Generating suggestions pulls in the whole local name corpus (several MB).
+    // The panel is mounted while its dialog is still closed, so wait until it is
+    // actually on screen instead of paying that cost during startup.
+    if (typeof IntersectionObserver === 'function') {
+      const observer = new IntersectionObserver(entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        observer.disconnect();
+        report(refreshGenerated());
+      });
+      observer.observe(root);
+    } else {
+      report(refreshGenerated());
+    }
     // Changing country/type rebuilds their options. Preserve keyboard focus
     // so the next arrow key still acts on this control, not the map below.
     if (focusedId === 'libraryCountry' || focusedId === 'libraryType') find('#' + focusedId)?.focus({ preventScroll: true });
