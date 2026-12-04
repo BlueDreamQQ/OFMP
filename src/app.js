@@ -6386,6 +6386,9 @@ $('export').onclick = () => {
   if (isPlanet(project)) planetExportOptions();
   else openMapExport();
 };
+// The toolbar button reuses the menu item so planet projects keep their scope
+// dialog.
+$('exportButton').onclick = () => $('export').click();
 function updateExportFormatOptions() {
   const format = $('exportFormat').value;
   $('exportImageQuality').disabled = !['jpeg', 'webp', 'pdf'].includes(format);
