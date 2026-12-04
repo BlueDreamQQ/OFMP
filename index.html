@@ -61,27 +61,32 @@
       <main>
         <div class="canvas-bar">
           <div id="tools">
-            <button data-tool="select" title="选择对象与节点，拖动进行编辑">↖ <span>选择</span></button
-            ><button data-tool="draw" title="在当前图层点击绘制，按住拖动可手绘线或面">⌁ <span>绘制</span></button><i></i>
-            <button data-tool="insert" title="点击插入节点，优先使用选中路径">插入节点</button>
-            <button id="joinPaths" title="将所选线路的端点合并连接">连接</button><button id="breakPaths" title="在选中节点处拆开线路">断开</button
-            ><i></i> <button data-road-tool="road-join" title="将所选单向支路平滑接入目标路径">接入</button
-            ><button data-road-tool="road-connector" title="为所选单向路径生成渠化道">渠化</button
-            ><button data-road-tool="road-roundabout" title="绘制环岛并连接周边道路">环岛</button
-            ><button id="engineeringTool" title="使用参考线和缓和曲线构建道路或铁路">工程</button
-            ><button id="parallelRailwayTool" data-railway-tool="double" title="为路径生成等距复线" aria-pressed="false">复线</button><button id="turnoutRailwayTool" data-railway-tool="turnout" title="在相邻股道之间生成道岔" aria-pressed="false">道岔</button
-            ><button id="platformRailwayTool" data-railway-tool="platform" title="沿铁路绘制站台并调整站场线间距" aria-pressed="false">站台</button><button id="fillTool" title="填充街区用地或生成建筑" aria-pressed="false">填充</button
-            ><button id="orthogonalTool" title="沿首段方向及其垂线正交绘制" aria-pressed="false">正交</button
-            ><button id="measureTool" title="测量路径长度、分段距离与封闭区域面积">测量</button>
+            <div class="bar-group" title="指针与绘制">
+              <button data-tool="select" title="选择对象与节点，拖动进行编辑">↖ <span>选择</span></button><button data-tool="draw" title="在当前图层点击绘制，按住拖动可手绘线或面">⌁ <span>绘制</span></button>
+            </div>
+            <div class="bar-group" title="节点与线路">
+              <button data-tool="insert" title="点击插入节点，优先使用选中路径">插入节点</button><button id="joinPaths" title="将所选线路的端点合并连接">连接</button><button id="breakPaths" title="在选中节点处拆开线路">断开</button>
+            </div>
+            <div class="bar-group" title="道路">
+              <button data-road-tool="road-join" title="将所选单向支路平滑接入目标路径">接入</button><button data-road-tool="road-connector" title="为所选单向路径生成渠化道">渠化</button><button data-road-tool="road-roundabout" title="绘制环岛并连接周边道路">环岛</button>
+            </div>
+            <div class="bar-group" title="铁路与工程">
+              <button id="engineeringTool" title="使用参考线和缓和曲线构建道路或铁路">工程</button><button id="parallelRailwayTool" data-railway-tool="double" title="为路径生成等距复线" aria-pressed="false">复线</button><button id="turnoutRailwayTool" data-railway-tool="turnout" title="在相邻股道之间生成道岔" aria-pressed="false">道岔</button><button id="platformRailwayTool" data-railway-tool="platform" title="沿铁路绘制站台并调整站场线间距" aria-pressed="false">站台</button>
+            </div>
+            <div class="bar-group" title="辅助工具">
+              <button id="fillTool" title="填充街区用地或生成建筑" aria-pressed="false">填充</button><button id="orthogonalTool" title="沿首段方向及其垂线正交绘制" aria-pressed="false">正交</button><button id="measureTool" title="测量路径长度、分段距离与封闭区域面积">测量</button>
+            </div>
           </div>
-          <div>
-            <button id="cloudFilesOpen" title="登录并管理个人私有地图和团队共享地图">云端地图</button>
-            <button id="homeButton" title="返回主页：最近文件与团队工作区">主页</button>
-            <button id="exportButton" title="导出为矢量图（SVG）或位图（PNG/JPG/WebP/TIFF）">导出</button>
-            <button id="repoLibraryOpen" title="从公开的 Gitee 仓库读取共享地图，不需要服务器">仓库地图</button>
-            <button id="collaborationOpen" title="创建或加入多人协作房间">协作</button>
-            <button id="undo" title="撤销上一步修改">↶</button><button id="redo" title="恢复已撤销的修改">↷</button
-            ><button id="fit" title="缩放并居中显示整个画布">适合画布</button>
+          <div class="canvas-actions">
+            <div class="bar-group" title="页面与导出">
+              <button id="homeButton" title="返回主页：最近文件与团队工作区">主页</button><button id="exportButton" title="导出为矢量图（SVG）或位图（PNG/JPG/WebP/TIFF）">导出</button>
+            </div>
+            <div class="bar-group" title="团队与云端">
+              <button id="repoLibraryOpen" title="从 Gitee 仓库读写共享地图，不需要服务器">仓库地图</button><button id="cloudFilesOpen" title="登录账号，管理个人私有与团队共享地图（需要服务器）">云端地图</button><button id="collaborationOpen" title="创建或加入多人协作房间（需要服务器）">协作</button>
+            </div>
+            <div class="bar-group" title="历史与视图">
+              <button id="undo" title="撤销上一步修改">↶</button><button id="redo" title="恢复已撤销的修改">↷</button><button id="fit" title="缩放并居中显示整个画布">适合画布</button>
+            </div>
           </div>
         </div>
         <div id="engineeringOptions" class="engineering-options" hidden>

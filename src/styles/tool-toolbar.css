@@ -138,3 +138,44 @@ body .canvas-bar.compact-icons i { margin-inline: 2px; }
 }
 body .canvas-bar button.tool-menu-arrow:hover::after { opacity: 1; }
 body .canvas-bar.compact-icons button.tool-menu-arrow { height: 25px; }
+
+/* Canvas toolbar grouping: related buttons share a segment, segments are
+   separated by a hairline so the bar reads as file / team / edit blocks. */
+body .canvas-bar .bar-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+body .canvas-bar #tools .bar-group + .bar-group {
+  margin-left: 4px;
+  padding-left: 6px;
+  border-left: 1px solid #ffffff14;
+}
+body .canvas-bar .canvas-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+body .canvas-bar .canvas-actions .bar-group + .bar-group {
+  margin-left: 6px;
+  padding-left: 8px;
+  border-left: 1px solid #ffffff1f;
+}
+body .canvas-bar .bar-group > button { white-space: nowrap; }
+
+/* Grouping must not let buttons shrink: without this the icon strip collapses
+   into itself once the bar is wider than the window. */
+body .canvas-bar .bar-group > * {
+  flex: 0 0 auto;
+}
+/* Tools wrap to a second row instead of being clipped or squeezed. */
+body .canvas-bar {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+body .canvas-bar #tools {
+  flex-wrap: wrap;
+  overflow: visible;
+}

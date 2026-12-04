@@ -8809,6 +8809,14 @@ const geometryTools = [
   toolButton('reverseTool', '反转所选线路的节点方向', 'reverse'),
 ];
 const separator = () => document.createElement('i');
+/** Related toolbar buttons share one segment, separated by a hairline. */
+const group = (title, ...nodes) => {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'bar-group';
+  wrapper.title = title;
+  wrapper.append(...nodes.filter(Boolean));
+  return wrapper;
+};
 const orthogonalButton = $('orthogonalTool'), measureButton = $('measureTool');
 const deleteNodeButton = toolButton('deleteNodeTool','删除选中节点，或点击地图上的节点删除','deleteNodeTool');
 const continueButton = toolButton('continueDrawingTool','选择对象后，点击起点或终点继续绘制','continue');
@@ -8854,14 +8862,14 @@ updateTouchToolbar = () => {
   panButton.classList.toggle('active',touchTools.pan); panButton.setAttribute('aria-pressed',String(touchTools.pan));
 };
 $('tools').replaceChildren(
-  document.querySelector('[data-tool="select"]'), panButton, document.querySelector('[data-tool="draw"]'), continueButton, freeTransformButton, measureButton,
-  separator(), document.querySelector('[data-tool="insert"]'), deleteNodeButton, $('joinPaths'), $('breakPaths'),
-  separator(), ...geometryTools, moreButton,
-  separator(), document.querySelector('[data-road-tool="road-join"]'), document.querySelector('[data-road-tool="road-connector"]'),
-  document.querySelector('[data-road-tool="road-roundabout"]'), $('parallelRailwayTool'), $('turnoutRailwayTool'), $('platformRailwayTool'),
-  separator(), $('engineeringTool'), $('fillTool'),
+  group('指针与绘制', document.querySelector('[data-tool="select"]'), panButton, document.querySelector('[data-tool="draw"]'), continueButton, freeTransformButton),
+  group('节点与线路', document.querySelector('[data-tool="insert"]'), deleteNodeButton, $('joinPaths'), $('breakPaths')),
+  group('几何处理', ...geometryTools, moreButton),
+  group('道路与铁路',
+    document.querySelector('[data-road-tool="road-join"]'), document.querySelector('[data-road-tool="road-connector"]'),
+    document.querySelector('[data-road-tool="road-roundabout"]'), $('parallelRailwayTool'), $('turnoutRailwayTool'), $('platformRailwayTool')),
+  group('工程与辅助', $('engineeringTool'), $('fillTool'), measureButton, orthogonalButton, boxTool, magnet, snapMenuArrow),
 );
-toolActions.prepend(orthogonalButton, boxTool, magnet, snapMenuArrow);
 const canvasBar = document.querySelector('.canvas-bar');
 installToolToolbar(canvasBar, { tooltips: !mobile });
 if (mobile) {
