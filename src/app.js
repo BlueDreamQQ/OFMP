@@ -434,6 +434,14 @@ const repoLibrary = installRepoLibrary({
   getProject: () => JSON.parse(JSON.stringify(roadMetricsForSave(project))),
 });
 if (repoLibrary) $('repoLibraryOpen').onclick = () => repoLibrary.open();
+// Returning to the home screen: the project stays in memory but the editor is
+// covered by the home overlay, so opening another map replaces it normally.
+$('homeButton').onclick = () => {
+  if (!startScreen) return;
+  if (dirty && !confirm('返回主页会离开当前地图。未保存的修改仍保留在本机恢复记录中，继续吗？')) return;
+  stopLiveSession();
+  startScreen.show();
+};
 window.ofmpCollaboration = Object.freeze({
   createRoom: options => collaborationProvider.createRoom({ ...options, project: structuredClone(project) }),
   joinRoom: options => {

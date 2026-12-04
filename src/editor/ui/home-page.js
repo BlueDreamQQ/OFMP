@@ -461,9 +461,15 @@ export function installHomePage({ load, open, openPath, loadRecovered = null } =
   const splash = root.querySelector('.welcome-slides');
   const mark = root.querySelector('.welcome-mark');
   const progress = root.querySelector('.welcome-progress');
+  // The home can be opened again after a project loads, so it is hidden rather
+  // than destroyed.
+  let visible = false;
 
   return {
-    active: () => root.isConnected,
+    // "active" means the start screen still owns the window. At startup it is
+    // connected and visible before show() is ever called, so visibility must be
+    // judged by the display flag we set in close(), not by `visible`.
+    active: () => root.isConnected && root.style.display !== 'none',
     handlers,
     loading(message) {
       if (!root.isConnected) return;
@@ -476,7 +482,10 @@ export function installHomePage({ load, open, openPath, loadRecovered = null } =
       splash?.setAttribute('hidden', '');
       mark?.setAttribute('hidden', '');
       progress?.setAttribute('hidden', '');
+      root.hidden = false;
+      root.style.display = '';
       home.hidden = false;
+      visible = true;
       document.body.classList.add('home-open');
       // The editor window starts hidden behind the splash window.
       void window.desktop?.revealEditorWindow?.();
@@ -496,8 +505,9 @@ export function installHomePage({ load, open, openPath, loadRecovered = null } =
     },
     close() {
       void window.desktop?.revealEditorWindow?.();
-      home.remove();
-      root.remove();
+      home.hidden = true;
+      root.style.display = 'none';
+      visible = false;
       document.body.classList.remove('welcome-open');
       document.body.classList.remove('home-open');
     },
