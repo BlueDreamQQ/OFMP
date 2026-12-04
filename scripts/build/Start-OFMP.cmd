@@ -1,0 +1,7 @@
+@echo off
+chcp 65001 >nul
+cd /d "%~dp0"
+if exist "OFMP\OFMP.exe" ( start "" "OFMP\OFMP.exe" & exit /b )
+if exist "OFMP.exe" ( start "" "OFMP.exe" & exit /b )
+echo ??? OFMP.exe???????????????????
+pause

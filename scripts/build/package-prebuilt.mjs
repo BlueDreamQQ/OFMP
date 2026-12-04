@@ -190,6 +190,7 @@ for (const [source, target] of [
   ['docs/QUICK-START.txt', 'README.txt'],
   ['scripts/build/diagnose.cmd', 'diagnose.cmd'],
   ['scripts/build/diagnose.ps1', 'diagnose.ps1'],
+  ['scripts/build/Start-OFMP.cmd', 'Start-OFMP.cmd'],
 ]) {
   await fs.copyFile(path.join(root, source), path.join(appOutput, target)).catch(error => {
     if (error.code !== 'ENOENT') throw error;
