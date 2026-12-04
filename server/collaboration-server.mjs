@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createMemberLibrary } from './member-library.mjs';
+import { createPresenceStore } from './presence.mjs';
 import {
   applyProjectTransaction,
   validateCollaborativeProjectSnapshot,
@@ -73,6 +74,7 @@ export function createCollaborationServer({
     }
     return req.socket.remoteAddress || 'unknown';
   };
+  const presence = createPresenceStore({ clock });
   const memberLibrary = createMemberLibrary({ dataDir, inviteCode: registrationInviteCode, adminToken, secureCookies, clientAddress, clock });
   const staticRoot = path.resolve(webRoot);
   const secureRequest = req => req.socket.encrypted === true || (trustProxy &&
@@ -180,6 +182,26 @@ export function createCollaborationServer({
 
     if (req.method === 'GET' && url.pathname === '/api/health')
       return json(res, 200, { status: 'ok', protocol: 1 });
+    // Presence is identity-light on purpose: it reports who has a map open, not
+    // who may edit it. Repository permissions still decide that.
+    if (url.pathname === '/api/presence' || url.pathname === '/api/presence/overview') {
+      try {
+        if (url.pathname === '/api/presence/overview') {
+          if (req.method !== 'GET') return json(res, 405, { error: '方法不允许' });
+          return json(res, 200, presence.overview({ workspace: url.searchParams.get('workspace') }));
+        }
+        if (req.method === 'GET')
+          return json(res, 200, presence.list({
+            workspace: url.searchParams.get('workspace'), map: url.searchParams.get('map'),
+          }));
+        const body = await readJson(req);
+        if (req.method === 'POST') return json(res, 200, presence.touch(body || {}));
+        if (req.method === 'DELETE') return json(res, 200, presence.leave(body || {}));
+        return json(res, 405, { error: '方法不允许' });
+      } catch (error) {
+        return json(res, error.status || 400, { error: error.message });
+      }
+    }
     if (url.pathname === '/admin') {
       res.writeHead(308, { Location: (inWebPrefix ? WEB_PREFIX : '') + '/admin/' });
       return res.end();

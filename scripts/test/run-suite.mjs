@@ -7,6 +7,8 @@ const files = [
   "tests/collaboration/collaboration-server.test.mjs",
   "tests/collaboration/http-provider.test.mjs",
   "tests/collaboration/project-transactions.test.mjs",
+  "tests/collaboration/presence.test.mjs",
+  "tests/live/live-provider.test.mjs",
   "tests/electron/cloud-api.test.cjs",
   "tests/electron/repo-library.test.cjs",
   "tests/engineering/radius-step-current.test.mjs",
