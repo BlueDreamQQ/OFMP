@@ -6,10 +6,24 @@ const { pathToFileURL } = require('node:url');
 // software/GPU-disabled path, which can lose its backing surface after a
 // minimize, Alt-Tab, or display change and leave the editor black.
 let win, welcomeWindow, editorRevealed = false, startupCancelled = false, planetEditCheckpoint;
+// A machine where the window never appears cannot be diagnosed from the outside,
+// so every launch leaves a short trail next to the user data.
+const startupLogPath = () => path.join(app.getPath('userData'), 'startup.log');
+function startupLog(message) {
+  const line = `${new Date().toISOString()}  ${message}\n`;
+  return fs.appendFile(startupLogPath(), line).catch(() => {});
+}
+process.on('uncaughtException', error => {
+  void startupLog('uncaughtException: ' + (error?.stack || error));
+});
+process.on('unhandledRejection', reason => {
+  void startupLog('unhandledRejection: ' + (reason?.stack || reason));
+});
+void startupLog(`launch pid=${process.pid} argv=${process.argv.slice(1).join(' ')} packaged=${app.isPackaged}`);
 const { installWindowsSpaceShortcuts } = require('./keyboard-routing.cjs');
 const {projectPaths,createOpenQueue}=require('./file-open.cjs');
 const externalProjects=createOpenQueue(()=>win,()=>editorRevealed);
-if(!app.requestSingleInstanceLock()){app.quit();return;}
+if(!app.requestSingleInstanceLock()){void startupLog('single-instance lock busy; this launch exits immediately');app.quit();return;}
 externalProjects.enqueue(projectPaths(process.argv,app.isPackaged));
 app.on('second-instance',(_,argv,workingDirectory)=>externalProjects.enqueue(projectPaths(argv,app.isPackaged,workingDirectory)));
 app.on('open-file',(event,file)=>{event.preventDefault();externalProjects.enqueue([file]);});
@@ -139,6 +153,7 @@ ipcMain.handle('startup-reveal', async event => {
   await welcomeWindow?.shown;
   if (!win || win.isDestroyed() || editorRevealed || startupCancelled) return;
   editorRevealed = true;
+  void startupLog('editor window revealed');
   welcomeWindow?.dismiss();
   win.show();
   win.focus();
@@ -255,6 +270,7 @@ app.whenReady().then(async () => {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadFile(path.join(__dirname, '../index.html'));
+  void startupLog('editor page loading');
 });
 ipcMain.handle('history-save', (_, payload) => versions.saveHistory(payload));
 ipcMain.handle('history-load', (_, id, lazy) => versions.loadHistory(id, lazy === true));

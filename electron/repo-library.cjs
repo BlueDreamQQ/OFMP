@@ -182,7 +182,8 @@ function createRepoLibrary(fetchImpl = globalThis.fetch) {
    * Upload a project and register it in index.json in the same call, so the map
    * appears in the list without a manual manifest edit.
    */
-  async function publish({ repo, branch, dir, path, project, token, name, author, message } = {}) {    const safeToken = parseToken(token);
+  async function publish({ repo, branch, dir, path, project, token, name, author, message, listed = true } = {}) {
+    const safeToken = parseToken(token);
     const safePath = parseMapPath(path);
     if (!project || project.format !== 'ofmp') throw invalid('只能上传 OFMP 地图');
     const serialized = JSON.stringify(project);
@@ -193,6 +194,10 @@ function createRepoLibrary(fetchImpl = globalThis.fetch) {
       repo, branch, dir, file: safePath, token: safeToken, text: serialized,
       message: message || `Add ${safePath}`, sha: existing?.sha,
     });
+
+    // A private draft can live in the repository without appearing in the
+    // team workspace list.
+    if (listed === false) return { path: safePath, replaced: Boolean(existing), maps: null, listed: false };
 
     const manifestText = await readText({
       repo, branch, dir, file: 'index.json', token: safeToken, limit: MAX_INDEX_BYTES,

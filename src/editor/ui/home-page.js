@@ -239,7 +239,7 @@ export function installHomePage({ load, open, openPath, loadRecovered = null } =
     };
     setFoot(`正在下载「${map.name || map.path}」…`);
     desktop.repoRead(options)
-      .then(project => { setFoot(''); load?.(project); })
+      .then(project => { setFoot(''); load?.(project, { repo: map.workspace, path: map.path }); })
       .catch(error => setFoot(`下载失败：${describe(error)}`));
   }
 

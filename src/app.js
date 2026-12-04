@@ -62,6 +62,7 @@ import { drawingRoadProfile, drawingSmartRoadEnabled } from './smart-roads/model
 import { installLayerReorder } from './editor/ui/layer-reorder.js';
 import { welcome, newMapDialog, planetDialog } from './planet/setup.js';
 import { installHomePage } from './editor/ui/home-page.js';
+import { createLiveProvider, liveActorId } from './editor/live/live-provider.js';
 import { createPlanet } from './planet/project.js';
 import { earthLike, geographicCoordinate, isPlanet, planetExtent, projectCoordinate, MAX_LATITUDE } from './planet/coordinates.js';
 import { mercatorExportRegion } from './planet/edit-window.js';
@@ -9678,10 +9679,15 @@ startScreen = mobile ? installAndroidHome({
   open: data => openDesktopProject({ data }),
   exportFile: saveFile,
 }) : installHomePage({
-  load: project => openDesktopProject({ project }),
+  load: (project, binding) => {
+    if (binding) startLiveSession(binding);
+    else stopLiveSession();
+    return openDesktopProject({ project });
+  },
   open: () => $('open').click(),
   openPath: async path => {
     try {
+      stopLiveSession();
       const result = await window.desktop.openProject(path);
       if (result) await openDesktopProject(result);
     } catch (error) {
@@ -9691,8 +9697,29 @@ startScreen = mobile ? installAndroidHome({
   },
   loadRecovered: data => openDesktopProject({ data }),
 });
+// One live session at a time: the workspace map the editor is currently bound to.
+let liveSession = null;
+const liveProvider = createLiveProvider({ getBaseUrl: () => localStorage.getItem('ofmp.live.server') || '' });
+function liveDisplayName() {
+  try { return localStorage.getItem('ofmp.live.name') || '编辑者'; } catch { return '编辑者'; }
+}
+function stopLiveSession() {
+  if (!liveSession) return;
+  const { binding, timer } = liveSession;
+  liveSession = null;
+  clearInterval(timer);
+  void liveProvider.leave({ workspace: binding.repo, map: binding.path, actor: liveActorId() });
+}
+function startLiveSession(binding) {
+  stopLiveSession();
+  const beat = () => void liveProvider.heartbeat({
+    workspace: binding.repo, map: binding.path, actor: liveActorId(), name: liveDisplayName(),
+  });
+  if (liveProvider.configured) beat();
+  liveSession = { binding, timer: setInterval(beat, 20000) };
+}
 if (!mobile && startScreen?.handlers) {
-  startScreen.handlers['home-new-map'] = () => newMapDialog(project => openDesktopProject({ project }));
+  startScreen.handlers['home-new-map'] = () => { stopLiveSession(); newMapDialog(project => openDesktopProject({ project })); };
   startScreen.handlers['home-new-planet'] = () => planetDialog(null, values => openDesktopProject({ project: createPlanet(values) }));
   startScreen.handlers['home-open'] = () => $('open').click();
   startScreen.handlers['home-account'] = () => $('cloudFilesOpen').click();

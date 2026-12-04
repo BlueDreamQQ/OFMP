@@ -68,6 +68,7 @@ export function installRepoLibrary({ onOpen, getProject } = {}) {
   const uploadPath = document.getElementById('repoLibraryUploadPath');
   const uploadName = document.getElementById('repoLibraryUploadName');
   const uploadButton = document.getElementById('repoLibraryUpload');
+  const uploadListed = document.getElementById('repoLibraryUploadListed');
   const uploadStatus = document.getElementById('repoLibraryUploadStatus');
   const status = document.getElementById('repoLibraryStatus');
   const list = document.getElementById('repoLibraryList');
@@ -309,8 +310,11 @@ export function installRepoLibrary({ onOpen, getProject } = {}) {
         name: (uploadName.value || '').trim() || project.name || path,
         author: localStorage.getItem('ofmp.repo.author') || '',
         project,
+        listed: uploadListed ? uploadListed.checked : true,
       });
-      setUploadStatus(`已${result.replaced ? '更新' : '上传'} ${result.path}，列表共 ${result.maps} 张`);
+      setUploadStatus(result.listed === false
+        ? `已上传 ${result.path}（未列入工作区）`
+        : `已${result.replaced ? '更新' : '上传'} ${result.path}，列表共 ${result.maps} 张`);
       uploadPath.value = result.path;
       await refresh();
     } catch (error) {

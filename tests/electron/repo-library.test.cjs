@@ -194,3 +194,17 @@ test('createSpace refuses names Gitee would reject', async () => {
   await assert.rejects(() => library.createSpace({ token: 'token12345678', name: 'a b' }), /仓库名/);
 });
 
+
+test('publish can upload without listing the map in the workspace', async () => {
+  const { fetchImpl, calls } = stub(({ url, method }) => {
+    if (url.includes('draft.ofmp') && method === 'GET') return undefined;
+    if (url.includes('draft.ofmp') && method === 'POST') return { json: {} };
+    return undefined;
+  });
+  const library = createRepoLibrary(fetchImpl);
+  const result = await library.publish({
+    repo: 'a/b', path: 'draft.ofmp', project, token: 'token12345678', listed: false,
+  });
+  assert.equal(result.listed, false);
+  assert.equal(calls.some(call => call.method === 'POST' && call.url.includes('index.json')), false, 'manifest must not be touched');
+});
