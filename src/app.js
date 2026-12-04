@@ -436,12 +436,31 @@ const repoLibrary = installRepoLibrary({
 if (repoLibrary) $('repoLibraryOpen').onclick = () => repoLibrary.open();
 // Returning to the home screen: the project stays in memory but the editor is
 // covered by the home overlay, so opening another map replaces it normally.
-$('homeButton').onclick = () => {
+// The brand mark is the home affordance; the toolbar no longer spends a slot
+// on it.
+function goHome() {
   if (!startScreen) return;
   if (dirty && !confirm('返回主页会离开当前地图。未保存的修改仍保留在本机恢复记录中，继续吗？')) return;
   stopLiveSession();
   startScreen.show();
-};
+}
+$('homeButton')?.addEventListener('click', goHome);
+{
+  const brand = document.querySelector('header .brand');
+  if (brand) {
+    brand.classList.add('brand-home');
+    brand.title = '返回主页';
+    brand.setAttribute('role', 'button');
+    brand.setAttribute('aria-label', '返回主页');
+    brand.tabIndex = 0;
+    brand.addEventListener('click', goHome);
+    brand.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      goHome();
+    });
+  }
+}
 window.ofmpCollaboration = Object.freeze({
   createRoom: options => collaborationProvider.createRoom({ ...options, project: structuredClone(project) }),
   joinRoom: options => {
@@ -8813,7 +8832,9 @@ const separator = () => document.createElement('i');
 const group = (title, ...nodes) => {
   const wrapper = document.createElement('div');
   wrapper.className = 'bar-group';
-  wrapper.title = title;
+  // A floating label replaces the native tooltip so the segment name only
+  // appears once the pointer rests on the group.
+  wrapper.dataset.label = title;
   wrapper.append(...nodes.filter(Boolean));
   return wrapper;
 };

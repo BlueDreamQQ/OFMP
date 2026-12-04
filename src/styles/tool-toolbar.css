@@ -179,3 +179,64 @@ body .canvas-bar #tools {
   flex-wrap: wrap;
   overflow: visible;
 }
+
+/* ---------- toolbar refinements: floating labels, primary action, hints ---------- */
+body .canvas-bar .bar-group { position: relative; }
+body .canvas-bar .bar-group::after {
+  content: attr(data-label);
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: #0f161ae8;
+  border: 1px solid #3e5059;
+  color: #cfe0e8;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease .45s;
+  z-index: 40;
+}
+body .canvas-bar .bar-group:hover::after { opacity: 1; }
+
+/* Export is the "produce something" action: give it a hint of accent. */
+body .canvas-bar button.bar-primary {
+  border-color: #4f8f74;
+  color: #d9f5e6;
+  background: #2a4238;
+}
+body .canvas-bar button.bar-primary:hover {
+  background: #345c50;
+  border-color: #6fbf9a;
+  color: #f2fff8;
+}
+
+/* Entries that only work once a collaboration server exists. */
+body .canvas-bar button.needs-server { position: relative; }
+body .canvas-bar button.needs-server::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #d2a53a;
+}
+
+/* The brand mark doubles as "back to home". */
+header .brand.brand-home {
+  cursor: pointer;
+  border-radius: 8px;
+  outline: none;
+  transition: background .15s, box-shadow .15s;
+}
+header .brand.brand-home:hover { background: #ffffff14; }
+header .brand.brand-home:focus-visible { box-shadow: 0 0 0 2px #6fbf9a; }
+body .canvas-bar #tools .bar-group + .bar-group { margin-left: 3px; padding-left: 5px; }
+body .canvas-bar .canvas-actions .bar-group + .bar-group { margin-left: 4px; padding-left: 6px; }
+body .canvas-bar button#fit { font-size: 15px; padding: 4px 8px; }
